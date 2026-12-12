@@ -10,14 +10,20 @@ const CHROME_PATH = process.env.CHROME_PATH || (
       : '/usr/bin/google-chrome'
 );
 
-// Debug mode can be enabled via environment variable or by the CLI --debug flag
-const isDebugMode = process.env.DEBUG === 'true' || process.argv.includes('--debug');
+/**
+ * Debug mode can be enabled via the DEBUG=true environment variable
+ * (set by the CLI's -d/--debug flag). Read at call time, because the CLI
+ * sets it after this module is imported.
+ */
+function isDebugMode(): boolean {
+  return process.env.DEBUG === 'true' || process.argv.includes('--debug');
+}
 
 /**
  * Log debug information if debug mode is enabled
  */
 function debug(...args: any[]): void {
-  if (isDebugMode) {
+  if (isDebugMode()) {
     console.log('[DEBUG]', ...args);
   }
 }

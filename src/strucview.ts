@@ -1,202 +1,198 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as readline from "readline";
-import { PrintTreeOptions, EntryInfo } from "./types";
-
-// Default directories to consider for skipping
-const DEFAULT_SKIP_DIRS = new Set(["node_modules", "next", "dist", "build", ".git", ".github"]);
-
-// Cache for user prompt responses to avoid asking multiple times for the same directory
-const userSkipChoices = new Map<string, boolean>();
+import { PrintTreeOptions } from "./types";
 
 /**
- * Prompt the user if they want to skip a specific directory
+ * Directory names that are skipped by default (non-interactive mode)
+ * or offered for skipping (interactive mode).
  */
-async function promptToSkip(dirName: string): Promise<boolean> {
-  // If we already have a user choice for this directory, use it
-  if (userSkipChoices.has(dirName)) {
-    return userSkipChoices.get(dirName)!;
-  }
+export const DEFAULT_SKIP_DIRS: ReadonlySet<string> = new Set([
+  "node_modules",
+  ".next",
+  "dist",
+  "build",
+  ".git",
+  ".github",
+]);
 
+/**
+ * Ask the user on the terminal whether a directory name should be skipped.
+ */
+function askOnTerminal(dirName: string): Promise<boolean> {
   const rl = readline.createInterface({
     input: process.stdin,
     output: process.stdout,
   });
 
   return new Promise<boolean>((resolve) => {
+    // If stdin closes before an answer arrives, fall back to "skip".
+    let answered = false;
+    rl.on("close", () => {
+      if (!answered) resolve(true);
+    });
     rl.question(`Skip directory "${dirName}"? (y/n): `, (answer) => {
-      const shouldSkip = answer.toLowerCase().startsWith("y");
-      // Cache the response for future occurrences
-      userSkipChoices.set(dirName, shouldSkip);
+      answered = true;
       rl.close();
-      resolve(shouldSkip);
+      resolve(answer.trim().toLowerCase().startsWith("y"));
     });
   });
 }
 
 /**
- * Collect all directories that should be skipped based on DEFAULT_SKIP_DIRS and user input
+ * Parse the --level option: a non-negative integer, or "la" for all levels.
+ * Throws on anything else (e.g. "2abc", "-1").
  */
-async function collectSkipDirectories(
-  rootPath: string, 
-  maxDepth: number, 
-  initialSkipDirs: Set<string>,
-  interactive: boolean
-): Promise<Set<string>> {
-  // Start with user-provided skip directories
-  const skipDirs = new Set<string>(initialSkipDirs);
-  
-  // If not interactive, just add all default skip directories
-  if (!interactive) {
-    return skipDirs;
+export function parseLevel(input: string): number {
+  if (input === "la") return Number.POSITIVE_INFINITY;
+  if (!/^\d+$/.test(input)) {
+    throw new Error("Level must be a non-negative integer or 'la'");
   }
-  
-  // Otherwise, we need to scan the directory to find all directories that match DEFAULT_SKIP_DIRS
-  // and ask the user for each one
-  async function scan(dirPath: string, depth: number = 0): Promise<void> {
-    if (depth >= maxDepth) return;
-    
-    let entries: string[];
-    try {
-      entries = await fs.promises.readdir(dirPath);
-    } catch {
-      return;
-    }
+  return Number.parseInt(input, 10);
+}
 
-    // Process all directories first
-    for (const entry of entries) {
-      const fullPath = path.join(dirPath, entry);
-      try {
-        const stats = await fs.promises.stat(fullPath);
-        
-        if (stats.isDirectory()) {
-          // Check if this directory should be skipped
-          const relativePath = path.relative(rootPath, fullPath);
-          
-          if (DEFAULT_SKIP_DIRS.has(entry) && !skipDirs.has(relativePath)) {
-            // Ask user if they want to skip this directory
-            const shouldSkip = await promptToSkip(entry);
-            if (shouldSkip) {
-              skipDirs.add(relativePath);
-            } else {
-              // If not skipping, scan its subdirectories
-              await scan(fullPath, depth + 1);
-            }
-          } else {
-            // Not a default skip directory, scan it
-            await scan(fullPath, depth + 1);
-          }
-        }
-      } catch {
-        // Skip any errors
-      }
-    }
+/** Relative path from the root, always with forward slashes. */
+function toRelative(rootPath: string, fullPath: string): string {
+  return path.relative(rootPath, fullPath).split(path.sep).join("/");
+}
+
+function isSkipped(skip: Set<string>, name: string, relPath: string): boolean {
+  return skip.has(name) || skip.has(relPath);
+}
+
+async function readEntries(dirPath: string): Promise<fs.Dirent[]> {
+  try {
+    return await fs.promises.readdir(dirPath, { withFileTypes: true });
+  } catch {
+    return [];
   }
-
-  // Start scanning from the root
-  await scan(rootPath);
-  return skipDirs;
 }
 
 /**
- * Print directory tree with pre-determined skip directories
+ * Work out the final set of skipped names/paths.
+ * - non-interactive: user skips + all default skip names
+ * - interactive: user skips + every default name the user answers "y" for
+ *   (asked once per name, and applied to that name everywhere in the tree)
  */
-async function printTreeWithSkips(
-  dirPath: string, 
-  maxDepth: number, 
-  skipDirs: Set<string>,
-  prefix = "",
-  depth = 0
-): Promise<void> {
-  // Get the actual directory name
-  const name = path.basename(path.resolve(dirPath));
-  
-  // Print the directory name only once at the beginning
-  if (depth === 0) {
-    console.log(name);
+async function collectSkips(
+  rootPath: string,
+  maxDepth: number,
+  initial: Iterable<string>,
+  interactive: boolean,
+  prompt: (dirName: string) => Promise<boolean>,
+): Promise<Set<string>> {
+  const skip = new Set(initial);
+
+  if (!interactive) {
+    for (const name of DEFAULT_SKIP_DIRS) skip.add(name);
+    return skip;
   }
 
-  // If at or beyond max depth, we stop here
+  const answered = new Set<string>();
+
+  async function scan(dirPath: string, depth: number): Promise<void> {
+    if (depth >= maxDepth) return;
+    for (const dirent of await readEntries(dirPath)) {
+      if (!dirent.isDirectory()) continue; // symlinks are never followed
+      const fullPath = path.join(dirPath, dirent.name);
+      const relPath = toRelative(rootPath, fullPath);
+      if (isSkipped(skip, dirent.name, relPath)) continue;
+
+      if (DEFAULT_SKIP_DIRS.has(dirent.name) && !answered.has(dirent.name)) {
+        answered.add(dirent.name);
+        if (await prompt(dirent.name)) {
+          skip.add(dirent.name);
+          continue;
+        }
+      }
+      await scan(fullPath, depth + 1);
+    }
+  }
+
+  await scan(rootPath, 0);
+  return skip;
+}
+
+async function renderLevel(
+  rootPath: string,
+  dirPath: string,
+  maxDepth: number,
+  skip: Set<string>,
+  prefix: string,
+  depth: number,
+  out: string[],
+): Promise<void> {
   if (depth >= maxDepth) return;
 
-  let entries: string[];
-  try {
-    entries = await fs.promises.readdir(dirPath);
-  } catch {
-    return;
-  }
-  
-  // Get file info for all entries
-  const entryInfos = await Promise.all(
-    entries.map(async (entry) => {
-      const fullPath = path.join(dirPath, entry);
-      try {
-        const stats = await fs.promises.stat(fullPath);
-        return {
-          entry,
-          fullPath,
-          stats,
-          isDirectory: stats.isDirectory(),
-        } as EntryInfo;
-      } catch {
-        return null;
-      }
+  const entries = (await readEntries(dirPath))
+    .filter((d) => {
+      if (!d.isDirectory()) return true;
+      return !isSkipped(skip, d.name, toRelative(rootPath, path.join(dirPath, d.name)));
     })
-  );
-
-  // Filter out failed stats and sort: directories first, then files
-  const filteredEntries = entryInfos
-    .filter((info): info is NonNullable<typeof info> => info !== null)
     .sort((a, b) => {
-      // First sort by type (directories first)
-      if (a.isDirectory && !b.isDirectory) return -1;
-      if (!a.isDirectory && b.isDirectory) return 1;
-      // Then alphabetically within each type
-      return a.entry.localeCompare(b.entry);
+      const aDir = a.isDirectory();
+      const bDir = b.isDirectory();
+      if (aDir !== bDir) return aDir ? -1 : 1;
+      return a.name.localeCompare(b.name);
     });
 
-  // Filter out directories to skip
-  const visibleEntries = filteredEntries.filter(({ entry }) => !skipDirs.has(entry));
-
-  const lastIndex = visibleEntries.length - 1;
-
-  for (let i = 0; i < visibleEntries.length; i++) {
-    const { entry, fullPath, isDirectory } = visibleEntries[i];
-    const isLast = i === lastIndex;
-    const branch = isLast ? "└── " : "├── ";
+  for (let i = 0; i < entries.length; i++) {
+    const dirent = entries[i];
+    const isLast = i === entries.length - 1;
+    const linePrefix = prefix + (isLast ? "└── " : "├── ");
     const childPrefix = prefix + (isLast ? "    " : "│   ");
-    const linePrefix = prefix + branch;
+    const fullPath = path.join(dirPath, dirent.name);
 
-    if (isDirectory) {
-      // Print the directory name
-      console.log(`${linePrefix}${entry}`);
-      
-      // Show placeholder if next level would exceed max depth
-      if (depth + 1 === maxDepth) {
-        console.log(`${childPrefix}└── [...]`);
-      } else {
-        // Otherwise recursively print the contents
-        await printTreeWithSkips(fullPath, maxDepth, skipDirs, childPrefix, depth + 1);
+    if (dirent.isSymbolicLink()) {
+      let target = "?";
+      try {
+        target = await fs.promises.readlink(fullPath);
+      } catch {
+        // keep "?"
       }
-    } else {
-      // Print the file name
-      console.log(`${linePrefix}${entry}`);
+      out.push(`${linePrefix}${dirent.name} -> ${target}`);
+      continue;
+    }
+
+    out.push(`${linePrefix}${dirent.name}`);
+
+    if (dirent.isDirectory()) {
+      if (depth + 1 === maxDepth) {
+        out.push(`${childPrefix}└── [...]`);
+      } else {
+        await renderLevel(rootPath, fullPath, maxDepth, skip, childPrefix, depth + 1, out);
+      }
     }
   }
 }
 
 /**
- * Main function to print directory tree with interactive skipping
+ * Build the directory tree as an array of lines (no printing).
+ * Interactive prompts only happen when stdin is a terminal, unless
+ * `interactive` is passed explicitly.
  */
-export async function printTree({
+export async function renderTree({
   dirPath,
   maxDepth,
   skipDirs = new Set(),
-  interactive = true, // Default to interactive mode for better UX
-}: PrintTreeOptions): Promise<void> {
-  // First collect all directories to skip based on user input
-  const allSkipDirs = await collectSkipDirectories(dirPath, maxDepth, skipDirs, interactive);
-  
-  // Then print the tree with all skip choices applied
-  await printTreeWithSkips(dirPath, maxDepth, allSkipDirs);
+  interactive = Boolean(process.stdin.isTTY),
+  prompt = askOnTerminal,
+}: PrintTreeOptions): Promise<string[]> {
+  const stats = await fs.promises.stat(dirPath);
+  if (!stats.isDirectory()) {
+    throw new Error(`Not a directory: ${dirPath}`);
+  }
+
+  const skip = await collectSkips(dirPath, maxDepth, skipDirs, interactive, prompt);
+  const out = [path.basename(path.resolve(dirPath))];
+  await renderLevel(dirPath, dirPath, maxDepth, skip, "", 0, out);
+  return out;
+}
+
+/**
+ * Print the directory tree to stdout.
+ */
+export async function printTree(options: PrintTreeOptions): Promise<void> {
+  const lines = await renderTree(options);
+  process.stdout.write(`${lines.join("\n")}\n`);
 }

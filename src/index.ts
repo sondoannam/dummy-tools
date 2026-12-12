@@ -5,7 +5,7 @@
  */
 
 // Export the main functionality
-export { printTree } from "./strucview";
+export { printTree, renderTree, parseLevel, DEFAULT_SKIP_DIRS } from "./strucview";
 export { translateText } from "./translate";
 
 // Export types

@@ -25,12 +25,18 @@ if (process.env.NODE_ENV !== 'development') {
 }
 
 import { Command } from "commander";
-import { printTree } from "./strucview";
-import { StrucViewCommandOptions, TranslateCommandOptions, isNumber } from "./types";
+import { parseLevel, printTree } from "./strucview";
+import { StrucViewCommandOptions, TranslateCommandOptions } from "./types";
 import { translateText } from "./translate";
 import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
 import { execSync } from 'child_process';
+
+// Exit quietly when the reader goes away (e.g. `dummie strucview | head`)
+process.stdout.on('error', (err: NodeJS.ErrnoException) => {
+  if (err.code === 'EPIPE') process.exit(0);
+  throw err;
+});
 
 // Read version from package.json to ensure it's always in sync
 const packageJsonPath = join(__dirname, '..', 'package.json');
@@ -84,20 +90,14 @@ program
   .option("-s, --skip <name>", "directory name to skip (can be used multiple times)", collect, [])
   .option("-n, --no-interactive", "disable interactive prompts for directories")
   .action(async (opts: StrucViewCommandOptions) => {
-    // Use the typed options directly
     const options = opts;
-    
-    // Validate and process the level option
+
     let maxDepth: number;
-    if (options.level === "la") {
-      maxDepth = Infinity;
-    } else {
-      const parsedLevel = parseInt(options.level, 10);
-      if (!isNumber(parsedLevel) || parsedLevel < 0) {
-        console.error("Error: Level must be a non-negative number or 'la'");
-        process.exit(1);
-      }
-      maxDepth = parsedLevel;
+    try {
+      maxDepth = parseLevel(options.level);
+    } catch (error) {
+      console.error(`Error: ${error instanceof Error ? error.message : String(error)}`);
+      process.exit(1);
     }
 
     // Validate the directory path
@@ -116,7 +116,8 @@ program
         dirPath: dir,
         maxDepth,
         skipDirs,
-        interactive: options.interactive,
+        // Only prompt when a person can answer (not in pipes, scripts or CI)
+        interactive: options.interactive && Boolean(process.stdin.isTTY),
       });
     } catch (error) {
       console.error(
