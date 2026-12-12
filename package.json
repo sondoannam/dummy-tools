@@ -47,8 +47,7 @@
   },
   "dependencies": {
     "@vitalets/google-translate-api": "^9.2.1",
-    "commander": "^14.0.0",
-    "puppeteer-core": "^24.10.2"
+    "commander": "^14.0.0"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",

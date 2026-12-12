@@ -86,7 +86,7 @@ Directories are listed first, and `[...]` marks a directory deeper than `--level
 
 ### translate
 
-Translate text between languages using Google Translate API with a Puppeteer fallback mechanism.
+Translate text between languages with the Google Translate web API.
 
 ```bash
 dummie translate <text> [options]
@@ -113,7 +113,7 @@ dummie translate "Vô lý" --from vi --to en
 # Output: Unreasonable
 ```
 
-The translation feature uses a reliable HTTP API first and falls back to a browser-based method if the API fails, ensuring robust translations even during API limitations.
+This uses Google Translate's unofficial web API, so it needs internet access and Google may rate-limit heavy use (the error then says so). Earlier versions fell back to driving Chrome through Puppeteer; that fallback is gone, so no browser is needed.
 
 ### info
 
@@ -137,27 +137,6 @@ Check if you're running the latest version of dummie-tools.
 
 ```bash
 dummie version-check
-```
-
-### browser-detect
-
-Detect browser installations for the translation feature.
-
-```bash
-dummie browser-detect
-```
-
-This command helps you configure the Chrome browser path for the translation feature's fallback mechanism. It will scan common installation locations and provide instructions for setting the `CHROME_PATH` environment variable.
-
-Example output:
-
-```
-Detecting browsers for translation feature...
-✅ Found Chrome at: C:/Program Files/Google/Chrome/Application/chrome.exe
-
-To use this browser for translations, set the CHROME_PATH environment variable:
-
-setx CHROME_PATH "C:/Program Files/Google/Chrome/Application/chrome.exe"
 ```
 
 ## Global Options
@@ -185,6 +164,11 @@ npm test          # builds, then runs vitest
 npm run lint      # Biome lint + format check
 npm run lint:fix
 ```
+
+Each command lives in `src/commands/<name>.ts`, which only declares its options;
+the code that does the work is imported inside the action, so `dummie --help`
+and `dummie strucview` start without loading the translate dependency. To add a
+command, create a module there and register it in `src/commands/index.ts`.
 
 Releases: see [PUBLISHING.md](PUBLISHING.md).
 
