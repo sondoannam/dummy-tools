@@ -4,6 +4,36 @@ A collection of useful command-line utilities built with TypeScript.
 
 ## Installation
 
+### Standalone binary (no Node.js needed)
+
+Linux and macOS:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sondoannam/dummy-tools/main/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/sondoannam/dummy-tools/main/install.ps1 | iex
+```
+
+The script picks the build for your OS and CPU (x64 or arm64), checks it against
+the release's `SHA256SUMS`, and puts `dummie` in `~/.local/bin` (on Windows,
+`%LOCALAPPDATA%\Programs\dummie`, added to your user PATH). Set `DUMMIE_VERSION`
+to install a given release, or `DUMMIE_INSTALL_DIR` to install elsewhere. Run the
+script again to update.
+
+You can also download an archive from the
+[Releases page](https://github.com/sondoannam/dummy-tools/releases) yourself.
+Each binary bundles the Bun runtime, so it is large (about 40–50 MB to download,
+85–110 MB on disk). musl Linux such as Alpine is not covered yet; use npm there.
+The macOS builds are signed ad hoc only, so if macOS blocks a binary you
+downloaded with a browser, run `xattr -d com.apple.quarantine ./dummie`
+(the install script is not affected).
+
+### npm
+
 Requires Node.js 20 or newer.
 
 ```bash
@@ -130,14 +160,14 @@ dummie info
 This command shows:
 
 - Current dummie-tools version
-- Node.js version
 - Operating system details
-- NPM version
-- Installation location
+- Node.js and npm versions and the package location, or, for the standalone
+  binary, where the binary is
 
 ### version-check
 
-Check if you're running the latest version of dummie-tools.
+Check if you're running the latest version of dummie-tools (it asks the npm
+registry, so it works without npm installed).
 
 ```bash
 dummie version-check
@@ -231,6 +261,13 @@ Each command lives in `src/commands/<name>.ts`, which only declares its options;
 the code that does the work is imported inside the action, so a command's
 dependencies load only when that command runs. To add a command, create a
 module there and register it in `src/commands/index.ts`.
+
+To build the standalone binary for your machine (needs [Bun](https://bun.sh)) and check it:
+
+```bash
+node scripts/build-binaries.mjs          # or: all, linux-x64, darwin-arm64, windows-x64, ...
+node scripts/smoke-binary.mjs release/dummie-linux-x64
+```
 
 Releases: see [PUBLISHING.md](PUBLISHING.md).
 
