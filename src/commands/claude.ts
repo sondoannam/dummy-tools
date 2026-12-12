@@ -51,7 +51,7 @@ When one account hits its limit, quit and run \`dummie claude run <other>\`.`,
         for (const item of res.copied) console.log(`  + ${item}`);
         if (res.copied.length === 0) console.log("  (nothing to copy)");
         for (const w of res.warnings) console.warn(`Warning: ${w}`);
-        console.log("Next: `dummie claude apply --all --dry-run` to see what apply would change.");
+        console.log("Next: `dummie claude apply --dry-run` to see what apply would change.");
       }),
     );
 
@@ -147,8 +147,11 @@ When one account hits its limit, quit and run \`dummie claude run <other>\`.`,
         // Ctrl+C belongs to Claude Code while it runs
         process.on("SIGINT", () => {});
         child.on("exit", (code, signal) => {
-          if (signal) process.kill(process.pid, signal);
-          else process.exit(code ?? 0);
+          if (signal) {
+            // Drop the no-op handler so the same signal ends this process too
+            process.removeAllListeners("SIGINT");
+            process.kill(process.pid, signal);
+          } else process.exit(code ?? 0);
         });
       }),
     );
@@ -185,12 +188,13 @@ When one account hits its limit, quit and run \`dummie claude run <other>\`.`,
 
 interface ReportInput {
   applied: { profile: string; summary: string }[];
+  failed: { profile: string; summary: string; error: string }[];
   warnings: string[];
   backups: string[];
 }
 
 function report(res: ReportInput, dryRun: boolean): void {
-  if (res.applied.length === 0) console.log("Everything is in sync.");
+  if (res.applied.length === 0 && res.failed.length === 0) console.log("Everything is in sync.");
   let last = "";
   for (const a of res.applied) {
     if (a.profile !== last) {
@@ -200,6 +204,11 @@ function report(res: ReportInput, dryRun: boolean): void {
     console.log(`  ${dryRun ? "would " : ""}${a.summary}`);
   }
   for (const w of res.warnings) console.warn(`Warning: ${w}`);
+  for (const f of res.failed) console.error(`Failed: ${f.profile}: ${f.summary}: ${f.error}`);
+  if (res.failed.length > 0) {
+    console.error("Fix the cause and run `dummie claude apply` again.");
+    process.exitCode = 1;
+  }
   if (res.backups.length > 0) console.log(`Replaced files were saved in ${res.backups.join(", ")}`);
   if (!dryRun && res.applied.some((a) => a.summary.includes("MCP servers"))) {
     console.log("Restart open Claude Code sessions of these profiles to pick up the changes.");

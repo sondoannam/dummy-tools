@@ -96,6 +96,8 @@ export function movePath(from: string, to: string): void {
 }
 
 export function sameFileContent(a: string, b: string): boolean {
-  if (!fs.existsSync(a) || !fs.existsSync(b)) return false;
+  // stat follows links; a folder where a file should be is never "the same"
+  const isFile = (p: string) => fs.statSync(p, { throwIfNoEntry: false })?.isFile() ?? false;
+  if (!isFile(a) || !isFile(b)) return false;
   return fs.readFileSync(a).equals(fs.readFileSync(b));
 }

@@ -171,7 +171,7 @@ dummie claude run alt -- --continue    # arguments after -- go to claude
 | `status`                                          | List profiles, whether each is signed in, and what differs from the store     |
 | `run <name> [-- args]`                            | Start `claude` with that profile                                              |
 | `env <name> [--shell bash\|zsh\|fish\|pwsh\|cmd]` | Print the command that points the current shell at a profile                  |
-| `backup [--out <dir>]`                            | Copy the store to a folder                                                    |
+| `backup [--out <dir>]`                            | Copy the store to a folder, without the `backups/` snapshots                  |
 | `remove <name>`                                   | Forget a profile (its directory and login stay on disk)                       |
 
 How each part is shared:

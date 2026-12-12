@@ -88,6 +88,7 @@ describe("dummie claude (built)", () => {
         HOME: home,
         USERPROFILE: home,
         CLAUDE_CONFIG_DIR: "",
+        DUMMIE_CLAUDE_HOME: path.join(home, ".dummie", "claude"),
         // No real claude in tests: plugins are skipped with a warning
         DUMMIE_CLAUDE_BIN: path.join(home, "no-claude"),
         DUMMIE_CONFIG: noConfig,
