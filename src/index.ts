@@ -6,8 +6,10 @@
 
 // Export the main functionality
 export {
+  buildTree,
   canPrompt,
   DEFAULT_SKIP_DIRS,
+  formatTree,
   normalizeSkipEntry,
   parseLevel,
   printTree,

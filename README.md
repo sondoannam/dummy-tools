@@ -32,6 +32,11 @@ Options:
 - `-d, --dir <path>`: Directory to scan (default: ".")
 - `-s, --skip <name|path>`: Directory name (`dist`) or path relative to `--dir` (`apps/web/out`) to skip; can be used multiple times
 - `-n, --no-interactive`: Don't ask; skip all common directories
+- `-g, --gitignore`: Hide what `.gitignore` files ignore (nested ones too, `!` re-includes) and `.git`
+- `--dirs-only`: List directories only
+- `--md`: Wrap the tree in a markdown code fence, ready to paste into a prompt or a README
+- `--json`: Print the tree as nested JSON (`name`, `type`, `children`, `target` for symlinks, `truncated` at the depth limit)
+- `-c, --copy`: Also copy the output to the clipboard (`pbcopy` on macOS, `clip` on Windows, `wl-copy`, `xclip` or `xsel` on Linux)
 
 Common directories are `node_modules`, `.next`, `dist`, `build`, `.git` and `.github`.
 
@@ -83,6 +88,36 @@ face-recognition-server
 ```
 
 Directories are listed first, and `[...]` marks a directory deeper than `--level`.
+
+For an AI prompt, this gives the project layout without ignored files, ready to paste:
+
+```bash
+dummie strucview -n -g --md -c
+```
+
+## Config file
+
+`~/.dummie/config.json` sets defaults. Flags typed on the command line win over it.
+
+```json
+{
+  "strucview": {
+    "level": 4,
+    "skip": ["coverage"],
+    "gitignore": true,
+    "dirsOnly": false,
+    "interactive": false,
+    "format": "md"
+  },
+  "claude": {
+    "storeDir": "~/.dummie/claude"
+  }
+}
+```
+
+Every key is optional. `format` is `text`, `md` or `json`; `skip` adds to `--skip`; use
+`--no-gitignore` to turn off a `gitignore: true` default for one run. `claude.storeDir` moves the
+`dummie claude` store (for example into a synced folder).
 
 ### info
 
@@ -179,6 +214,7 @@ These options are available with all commands:
 - Directory-first sorting in tree views
 - Automatic collapsing of large directories like node_modules
 - Customizable depth for directory traversal
+- Tree output that respects `.gitignore`, as markdown or JSON, straight to the clipboard
 - System diagnostics and version checking
 - Claude Code profiles: one shared setup for several accounts
 

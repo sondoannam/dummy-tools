@@ -46,7 +46,8 @@
     "node": ">=20"
   },
   "dependencies": {
-    "commander": "^14.0.0"
+    "commander": "^14.0.0",
+    "ignore": "^7.0.17"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",

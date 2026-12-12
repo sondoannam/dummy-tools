@@ -1,13 +1,21 @@
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { makeTree } from "./helpers";
 
 // Runs the built CLI: `npm run build` must run first (CI does this).
 const cli = path.join(__dirname, "..", "dist", "cli.js");
+// A config file on the machine running the tests must not change the results
+const noConfig = path.join(os.tmpdir(), "dummie-no-config.json");
 const run = (args: string[], input?: string) =>
-  spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", input, timeout: 15000 });
+  spawnSync(process.execPath, [cli, ...args], {
+    encoding: "utf8",
+    input,
+    timeout: 15000,
+    env: { ...process.env, DUMMIE_CONFIG: noConfig },
+  });
 const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8"));
 
 describe("dummie CLI (built)", () => {
@@ -83,6 +91,7 @@ describe("dummie claude (built)", () => {
         DUMMIE_CLAUDE_HOME: path.join(home, ".dummie", "claude"),
         // No real claude in tests: plugins are skipped with a warning
         DUMMIE_CLAUDE_BIN: path.join(home, "no-claude"),
+        DUMMIE_CONFIG: noConfig,
         ...extraEnv,
       },
     });
@@ -135,5 +144,47 @@ describe("dummie claude (built)", () => {
     const res = runIn(home, ["claude", "env", "nope"]);
     expect(res.status).toBe(1);
     expect(res.stderr).toContain('Unknown profile "nope"');
+  });
+});
+
+describe("strucview flags and config (built)", () => {
+  const runWith = (args: string[], config?: unknown) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dummie-cfg-"));
+    const file = path.join(dir, "config.json");
+    if (config !== undefined) fs.writeFileSync(file, JSON.stringify(config));
+    return spawnSync(process.execPath, [cli, ...args], {
+      encoding: "utf8",
+      timeout: 15000,
+      env: { ...process.env, DUMMIE_CONFIG: file },
+    });
+  };
+
+  it("takes defaults from the config file and lets flags win", () => {
+    const root = makeTree(["a/b/c.txt", "x.log"]);
+    fs.writeFileSync(path.join(root, ".gitignore"), "*.log\n");
+    const config = { strucview: { level: 1, gitignore: true, format: "md" } };
+
+    let res = runWith(["strucview", "-d", root], config);
+    expect(res.status).toBe(0);
+    expect(res.stdout.startsWith("```text")).toBe(true);
+    expect(res.stdout).toContain("[...]");
+    expect(res.stdout).not.toContain("x.log");
+
+    res = runWith(["strucview", "-d", root, "-l", "la", "--no-gitignore", "--json"], config);
+    expect(res.status).toBe(0);
+    const tree = JSON.parse(res.stdout);
+    expect(tree.children.map((c: { name: string }) => c.name)).toContain("x.log");
+    expect(JSON.stringify(tree)).toContain("c.txt");
+  });
+
+  it("refuses --md together with --json, and a broken config", () => {
+    const root = makeTree(["a.txt"]);
+    let res = runWith(["strucview", "-d", root, "--md", "--json"]);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("only one of --md and --json");
+
+    res = runWith(["strucview", "-d", root], { strucview: { level: true } });
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("strucview.level");
   });
 });
