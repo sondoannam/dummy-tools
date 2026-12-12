@@ -85,8 +85,13 @@ export function saveProfiles(data: ProfilesFile, home = storeHome()): void {
   writeJsonAtomic(storePaths(home).profiles, data);
 }
 
+/** Own keys only, so names like "constructor" are not mistaken for profiles. */
+export function hasProfile(data: ProfilesFile, name: string): boolean {
+  return Object.hasOwn(data.profiles, name);
+}
+
 export function getProfile(data: ProfilesFile, name: string): Profile {
-  const profile = data.profiles[name];
+  const profile = hasProfile(data, name) ? data.profiles[name] : undefined;
   if (!profile) {
     const names = Object.keys(data.profiles).join(", ") || "none";
     throw new Error(`Unknown profile "${name}" (profiles: ${names})`);

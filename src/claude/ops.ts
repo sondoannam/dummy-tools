@@ -25,6 +25,7 @@ import {
   claudeJsonPath,
   DEFAULT_PROFILE,
   getProfile,
+  hasProfile,
   loadProfiles,
   overridePath,
   type Profile,
@@ -242,8 +243,16 @@ export function planProfile(
     if (replaceFolder) {
       // skills/ must be a real folder so skills/synced stays with the account
       add(`replace ${SKILL_DIR} with a folder (old one kept in backup)`, (b) => {
-        movePath(skills, path.join(b(), SKILL_DIR));
+        const moved = path.join(b(), SKILL_DIR);
+        movePath(skills, moved);
         fs.mkdirSync(skills, { recursive: true });
+        // Account entries (skills/synced) stay with this profile, not in the backup
+        for (const entry of ACCOUNT_SKILL_ENTRIES) {
+          const from = path.join(moved, entry);
+          if (lstatSafe(from) && fs.statSync(moved).isDirectory()) {
+            fs.cpSync(from, path.join(skills, entry), { recursive: true, verbatimSymlinks: true });
+          }
+        }
       });
     }
     for (const entry of fs.readdirSync(storeSkills).sort()) {
@@ -325,7 +334,15 @@ function planMcp(
   add(`set MCP servers in ${displayPath(file)} (${names.join(", ") || "none"})`, (b) => {
     // Re-read right before writing: Claude Code writes this file too
     const latest = readJson<Json>(file);
-    if (latest) fs.copyFileSync(file, path.join(ensureDir(b()), ".claude.json"));
+    if (latest) {
+      // Keep only what this step replaces: the rest of the file is account data
+      const had = Object.hasOwn(latest, "mcpServers");
+      writeJsonAtomic(
+        path.join(ensureDir(b()), "mcp-servers.json"),
+        { file: displayPath(file), hadMcpServers: had, mcpServers: latest.mcpServers ?? null },
+        0o600,
+      );
+    }
     const mode = latest ? fs.statSync(file).mode & 0o777 : 0o600;
     writeJsonAtomic(file, { ...(latest ?? {}), mcpServers: store.mcpServers }, mode);
   });
@@ -353,7 +370,13 @@ function planPlugins(
   if (fs.existsSync(profile.dir))
     try {
       haveMarkets = new Set(cli.listMarketplaces(env).map((m) => m.name));
-      havePlugins = new Set(cli.listPlugins(env).map((p) => p.id));
+      // A project-scope install elsewhere must not stand in for the user-scope one
+      havePlugins = new Set(
+        cli
+          .listPlugins(env)
+          .filter((p) => p.scope === "user")
+          .map((p) => p.id),
+      );
     } catch (error) {
       warnings.push(`Plugins skipped: ${errorMessage(error)}`);
       return;
@@ -370,6 +393,8 @@ function planPlugins(
 
 export interface ApplyResult {
   applied: Action[];
+  /** Actions that threw; run apply again once the cause is fixed. */
+  failed: { profile: string; summary: string; error: string }[];
   warnings: string[];
   backups: string[];
 }
@@ -385,7 +410,7 @@ export function apply(
   if (!fs.existsSync(store.home)) {
     throw new Error("The store is empty: run `dummie claude capture` first");
   }
-  const result: ApplyResult = { applied: [], warnings: [], backups: [] };
+  const result: ApplyResult = { applied: [], failed: [], warnings: [], backups: [] };
   const runStamp = stamp();
 
   for (const name of names) {
@@ -409,7 +434,7 @@ export function apply(
         action.run(backupDir);
         result.applied.push(action);
       } catch (error) {
-        result.warnings.push(`${name}: could not ${action.summary}: ${errorMessage(error)}`);
+        result.failed.push({ profile: name, summary: action.summary, error: errorMessage(error) });
       }
     }
   }
@@ -456,7 +481,7 @@ function hasLogin(profile: Profile): boolean {
 export function addProfile(ctx: Context, name: string, dir?: string): Profile {
   validateName(name);
   const profiles = loadProfiles(ctx.home);
-  if (profiles.profiles[name]) throw new Error(`Profile "${name}" already exists`);
+  if (hasProfile(profiles, name)) throw new Error(`Profile "${name}" already exists`);
   const resolved = path.resolve(expandHome(dir ?? path.join(os.homedir(), `.claude-${name}`)));
   for (const [other, p] of Object.entries(profiles.profiles)) {
     if (path.resolve(p.dir) === resolved) {

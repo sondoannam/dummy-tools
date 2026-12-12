@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ClaudeCli, MarketplaceInfo, PluginInfo } from "../src/claude/cli";
 import { isPortablePlugin, marketplaceSource } from "../src/claude/cli";
+import { sameFileContent } from "../src/claude/fsutil";
 import {
   addProfile,
   apply,
@@ -13,7 +14,13 @@ import {
   envCommand,
   status,
 } from "../src/claude/ops";
-import { loadProfiles, overridePath, profileEnv, settingsForBase } from "../src/claude/store";
+import {
+  getProfile,
+  loadProfiles,
+  overridePath,
+  profileEnv,
+  settingsForBase,
+} from "../src/claude/store";
 
 const write = (file: string, content: string) => {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -242,7 +249,12 @@ describe("apply", () => {
     expect(after.oauthAccount.emailAddress).toBe("other@example.com");
     expect(after.projects).toEqual({ "/x": { allowedTools: [] } });
     expect(Object.keys(after.mcpServers)).toEqual(["docs"]);
-    expect(readJson(path.join(res.backups[0], ".claude.json")).mcpServers.old).toBeDefined();
+    // The snapshot holds only the replaced key, never the account data around it
+    expect(fs.existsSync(path.join(res.backups[0], ".claude.json"))).toBe(false);
+    const snap = readJson(path.join(res.backups[0], "mcp-servers.json"));
+    expect(snap.hadMcpServers).toBe(true);
+    expect(snap.mcpServers.old).toBeDefined();
+    expect(JSON.stringify(snap)).not.toMatch(/other@example\.com|allowedTools/);
   });
 
   it("changes nothing on a dry run", () => {
@@ -320,5 +332,74 @@ describe("profiles and helpers", () => {
     expect(marketplaceSource({ name: "a", source: "claudeai" })).toBeUndefined();
     expect(isPortablePlugin({ id: "x@skills-dir", scope: "user", enabled: true })).toBe(false);
     expect(settingsForBase({ env: { CLAUDE_CONFIG_DIR: "/x" } })).toEqual({});
+  });
+});
+
+describe("edge cases", () => {
+  it("keeps skills/synced when a linked skills folder becomes a real one", () => {
+    capture(ctx);
+    const alt = addProfile(ctx, "alt");
+    const elsewhere = path.join(home, "dotfiles-skills");
+    write(path.join(elsewhere, "synced", "acct", "SKILL.md"), "# acct");
+    fs.mkdirSync(alt.dir, { recursive: true });
+    fs.symlinkSync(elsewhere, path.join(alt.dir, "skills"), "junction");
+    const res = apply(ctx, ["alt"], { plugins: false });
+    expect(res.failed).toEqual([]);
+    const skills = path.join(alt.dir, "skills");
+    expect(isLink(skills)).toBe(false);
+    expect(fs.readFileSync(path.join(skills, "synced", "acct", "SKILL.md"), "utf8")).toBe("# acct");
+    expect(isLink(path.join(skills, "review"))).toBe(true);
+  });
+
+  it("replaces a folder that sits where a shared file belongs", () => {
+    capture(ctx);
+    const alt = addProfile(ctx, "alt");
+    fs.mkdirSync(path.join(alt.dir, "skills", "notes.md"), { recursive: true });
+    expect(
+      sameFileContent(
+        path.join(alt.dir, "skills", "notes.md"),
+        path.join(home, ".claude", "skills", "notes.md"),
+      ),
+    ).toBe(false);
+    const res = apply(ctx, ["alt"], { plugins: false });
+    expect(res.failed).toEqual([]);
+    expect(fs.readFileSync(path.join(alt.dir, "skills", "notes.md"), "utf8")).toBe("loose file");
+  });
+
+  it("installs at user scope even when a project-scope copy exists", () => {
+    capture(ctx);
+    const alt = addProfile(ctx, "alt");
+    fs.mkdirSync(alt.dir, { recursive: true });
+    fake.state[alt.dir] = {
+      markets: [{ name: "mkt", source: "github", repo: "o/mkt" }],
+      plugins: [{ id: "tool@mkt", scope: "project", enabled: true }],
+    };
+    const res = apply(ctx, ["alt"]);
+    expect(res.applied.map((a) => a.summary)).toContain("install plugin tool@mkt");
+  });
+
+  it("reports actions that fail instead of hiding them in warnings", () => {
+    capture(ctx);
+    addProfile(ctx, "alt");
+    const broken: Context = {
+      ...ctx,
+      cli: {
+        ...fake.cli,
+        installPlugin: () => {
+          throw new Error("network down");
+        },
+      },
+    };
+    const res = apply(broken, ["alt"]);
+    expect(res.failed).toEqual([
+      { profile: "alt", summary: "install plugin tool@mkt", error: "network down" },
+    ]);
+    expect(res.warnings).toEqual([]);
+  });
+
+  it("does not treat inherited names as profiles", () => {
+    const data = loadProfiles(ctx.home);
+    expect(() => getProfile(data, "constructor")).toThrow(/Unknown profile/);
+    expect(addProfile(ctx, "constructor").dir).toBe(path.join(home, ".claude-constructor"));
   });
 });
