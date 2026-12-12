@@ -55,7 +55,7 @@ describe("dummie CLI (built)", () => {
   it("lists the commands in --help", () => {
     const res = run(["--help"]);
     expect(res.status).toBe(0);
-    for (const cmd of ["strucview", "info", "version-check"]) {
+    for (const cmd of ["strucview", "info", "version-check", "claude"]) {
       expect(res.stdout).toContain(cmd);
     }
   });
@@ -66,5 +66,74 @@ describe("dummie CLI (built)", () => {
       expect(res.status).not.toBe(0);
       expect(res.stderr).toMatch(/unknown command/);
     }
+  });
+});
+
+describe("dummie claude (built)", () => {
+  /** Run the CLI with a temp home, so ~/.claude and the store are fakes. */
+  const runIn = (home: string, args: string[], extraEnv: NodeJS.ProcessEnv = {}) =>
+    spawnSync(process.execPath, [cli, ...args], {
+      encoding: "utf8",
+      timeout: 15000,
+      env: {
+        ...process.env,
+        HOME: home,
+        USERPROFILE: home,
+        CLAUDE_CONFIG_DIR: "",
+        DUMMIE_CLAUDE_HOME: path.join(home, ".dummie", "claude"),
+        // No real claude in tests: plugins are skipped with a warning
+        DUMMIE_CLAUDE_BIN: path.join(home, "no-claude"),
+        ...extraEnv,
+      },
+    });
+
+  it("captures, adds a profile and reports it in sync", () => {
+    const home = makeTree([".claude/agents/a.md", ".claude/CLAUDE.md"]);
+    let res = runIn(home, ["claude", "capture"]);
+    expect(res.status).toBe(0);
+    expect(res.stdout).toContain("+ agents/");
+    expect(res.stderr).toContain("Plugins not captured");
+
+    res = runIn(home, ["claude", "add", "alt"]);
+    expect(res.status).toBe(0);
+    expect(fs.lstatSync(path.join(home, ".claude-alt", "agents")).isSymbolicLink()).toBe(true);
+
+    res = runIn(home, ["claude", "status"]);
+    expect(res.status).toBe(0);
+    expect(res.stdout).toMatch(/alt\s+\S+\.claude-alt\s+not signed in, in sync/);
+  });
+
+  it("starts claude with the profile's config dir and passes arguments through", () => {
+    const home = makeTree([".claude/"]);
+    const isWin = process.platform === "win32";
+    const fake = path.join(home, isWin ? "fake-claude.cmd" : "fake-claude");
+    fs.writeFileSync(
+      fake,
+      isWin
+        ? "@echo off\r\necho CFG=[%CLAUDE_CONFIG_DIR%] ARGS=%*\r\nexit /b 3\r\n"
+        : '#!/bin/sh\necho "CFG=[$CLAUDE_CONFIG_DIR] ARGS=$*"\nexit 3\n',
+    );
+    fs.chmodSync(fake, 0o755);
+    expect(runIn(home, ["claude", "add", "alt", "--no-apply"]).status).toBe(0);
+
+    const res = runIn(home, ["claude", "run", "alt", "--", "--model", "opus"], {
+      DUMMIE_CLAUDE_BIN: fake,
+    });
+    expect(res.status).toBe(3);
+    expect(res.stdout).toContain(`CFG=[${path.join(home, ".claude-alt")}]`);
+    expect(res.stdout).toContain("ARGS=--model opus");
+
+    const main = runIn(home, ["claude", "run", "main"], {
+      DUMMIE_CLAUDE_BIN: fake,
+      CLAUDE_CONFIG_DIR: "/elsewhere",
+    });
+    expect(main.stdout).toContain("CFG=[]");
+  });
+
+  it("fails clearly for an unknown profile", () => {
+    const home = makeTree([".claude/"]);
+    const res = runIn(home, ["claude", "env", "nope"]);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain('Unknown profile "nope"');
   });
 });
