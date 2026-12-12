@@ -117,6 +117,7 @@ dummie translate <text> [options]
 ```
 
 Options:
+
 - `-f, --from <lang>`: Source language code (default: "en")
 - `-t, --to <lang>`: Target language code (default: "vi")
 
@@ -147,6 +148,7 @@ dummie info
 ```
 
 This command shows:
+
 - Current dummie-tools version
 - Node.js version
 - Operating system details

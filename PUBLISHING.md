@@ -6,10 +6,12 @@ This guide provides step-by-step instructions for publishing the dummie-tools pa
 
 1. You need to have an npm account. If you don't have one, create it at [https://www.npmjs.com/signup](https://www.npmjs.com/signup).
 2. You need to be logged in to npm in your terminal. If you're not logged in, use:
+
    ```bash
    npm login
    ```
 3. Verify your login status with:
+
    ```bash
    npm whoami
    ```
@@ -17,6 +19,7 @@ This guide provides step-by-step instructions for publishing the dummie-tools pa
 ## Version Management
 
 The project uses a versioning strategy where:
+
 - Even minor versions (1.0.x, 1.2.x) are stable and published to npm
 - Odd minor versions (1.1.x, 1.3.x) are development versions
 
@@ -32,6 +35,7 @@ The `version-helper.js` script helps manage this strategy with the following com
 ### 1. Update Code and Documentation
 
 Before publishing, make sure:
+
 - All code changes are committed to the repository
 - The README.md is updated with new features and commands
 - All exported functions in `index.ts` are properly updated
@@ -74,6 +78,7 @@ npm run build
 ```
 
 The build process uses a custom build script that:
+
 - Runs tsup to bundle the code
 - Ensures the CLI has the proper shebang line
 - Sets proper permissions on Unix systems
@@ -130,6 +135,7 @@ After publishing, verify that your package is available on npm:
 1. Visit `https://www.npmjs.com/package/dummie-tools`
 2. Check that the correct version is showing
 3. Try installing it in a new directory:
+
    ```bash
    mkdir test-install
    cd test-install
@@ -140,12 +146,14 @@ After publishing, verify that your package is available on npm:
 ### 9. After Publishing
 
 1. Create a git tag for the release:
+
    ```bash
    git tag v1.0.3
    git push origin v1.0.3
    ```
 
 2. Start working on the next development version:
+
    ```bash
    node version-helper.js dev
    ```
@@ -159,6 +167,7 @@ Run `npm login` and provide your npm credentials.
 ### "Package name already exists"
 
 If the package name is taken, you need to use a different name or scope it under your username:
+
 ```json
 {
   "name": "@yourusername/dummie-tools"

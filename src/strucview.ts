@@ -1,7 +1,7 @@
-import * as fs from "fs";
-import * as path from "path";
-import * as readline from "readline";
-import { PrintTreeOptions } from "./types";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import * as readline from "node:readline";
+import type { PrintTreeOptions } from "./types";
 
 /**
  * Directory names that are skipped by default (non-interactive mode)

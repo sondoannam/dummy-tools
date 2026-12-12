@@ -2,45 +2,45 @@
 
 // Suppress specific deprecation warnings in production
 // This prevents the punycode deprecation warning from showing to end users
-if (process.env.NODE_ENV !== 'development') {
+if (process.env.NODE_ENV !== "development") {
   // Use a direct approach to suppress only punycode warnings
   const originalProcessEmit = process.emit;
-  // @ts-ignore - This is a hack to suppress specific warnings without TypeScript errors
-  process.emit = function(event, warning, ...args) {
+  // @ts-expect-error - This is a hack to suppress specific warnings without TypeScript errors
+  process.emit = (event, warning, ...args) => {
     if (
-      event === 'warning' && 
-      warning && 
-      typeof warning === 'object' && 
-      'name' in warning &&
-      warning.name === 'DeprecationWarning' &&
-      'message' in warning &&
-      typeof warning.message === 'string' && 
-      warning.message.includes('punycode')
+      event === "warning" &&
+      warning &&
+      typeof warning === "object" &&
+      "name" in warning &&
+      warning.name === "DeprecationWarning" &&
+      "message" in warning &&
+      typeof warning.message === "string" &&
+      warning.message.includes("punycode")
     ) {
       return false;
     }
-    // @ts-ignore - Pass through all other events
+    // @ts-expect-error - Pass through all other events
     return originalProcessEmit.apply(process, [event, warning, ...args]);
   };
 }
 
+import { execSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Command } from "commander";
 import { parseLevel, printTree } from "./strucview";
-import { StrucViewCommandOptions, TranslateCommandOptions } from "./types";
 import { translateText } from "./translate";
-import { readFileSync, existsSync } from 'fs';
-import { join } from 'path';
-import { execSync } from 'child_process';
+import type { StrucViewCommandOptions, TranslateCommandOptions } from "./types";
 
 // Exit quietly when the reader goes away (e.g. `dummie strucview | head`)
-process.stdout.on('error', (err: NodeJS.ErrnoException) => {
-  if (err.code === 'EPIPE') process.exit(0);
+process.stdout.on("error", (err: NodeJS.ErrnoException) => {
+  if (err.code === "EPIPE") process.exit(0);
   throw err;
 });
 
 // Read version from package.json to ensure it's always in sync
-const packageJsonPath = join(__dirname, '..', 'package.json');
-const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf-8'));
+const packageJsonPath = join(__dirname, "..", "package.json");
+const packageJson = JSON.parse(readFileSync(packageJsonPath, "utf-8"));
 const version = packageJson.version;
 
 // Helper function to collect multiple option values
@@ -53,31 +53,26 @@ const program = new Command();
 // Configure option parsing behavior for Commander.js v9+
 program.configureOutput({
   writeErr: (str) => process.stderr.write(str),
-  writeOut: (str) => process.stdout.write(str)
+  writeOut: (str) => process.stdout.write(str),
 });
 
 // Fix option parsing to properly handle -d dir and --dir dir formats
 program.enablePositionalOptions(true);
 program.passThroughOptions(false);
 
-program
-  .name("dummie")
-  .description("dummie-tools CLI")
-  .version(version);
+program.name("dummie").description("dummie-tools CLI").version(version);
 
 // Global options
-program
-  .option('-d, --debug', 'enable debug mode')
-  .option('-q, --quiet', 'suppress output');
+program.option("-d, --debug", "enable debug mode").option("-q, --quiet", "suppress output");
 
 // Set environment variables based on global options
-program.hook('preAction', (thisCommand) => {
+program.hook("preAction", (thisCommand) => {
   const opts = thisCommand.opts();
   if (opts.debug) {
-    process.env.DEBUG = 'true';
+    process.env.DEBUG = "true";
   }
   if (opts.quiet) {
-    process.env.QUIET = 'true';
+    process.env.QUIET = "true";
   }
 });
 
@@ -121,9 +116,7 @@ program
       });
     } catch (error) {
       console.error(
-        `Error processing directory: ${
-          error instanceof Error ? error.message : String(error)
-        }`
+        `Error processing directory: ${error instanceof Error ? error.message : String(error)}`,
       );
       process.exit(1);
     }
@@ -147,82 +140,83 @@ program
 
 // Info command - Shows system info and environment
 program
-  .command('info')
-  .description('display system and environment information')
+  .command("info")
+  .description("display system and environment information")
   .action(() => {
-    console.log('dummie-tools Information:');
+    console.log("dummie-tools Information:");
     console.log(`Version: ${version}`);
     console.log(`Node Version: ${process.version}`);
     console.log(`OS: ${process.platform} (${process.arch})`);
-    
+
     try {
-      const npmVersion = execSync('npm --version', { encoding: 'utf8' }).trim();
+      const npmVersion = execSync("npm --version", { encoding: "utf8" }).trim();
       console.log(`NPM Version: ${npmVersion}`);
-    } catch (e) {
-      console.log('NPM Version: Not available');
+    } catch (_e) {
+      console.log("NPM Version: Not available");
     }
-    
+
     console.log(`Package Location: ${__dirname}`);
   });
 
 // Version check command
 program
-  .command('version-check')
-  .description('check for new version of dummie-tools')
+  .command("version-check")
+  .description("check for new version of dummie-tools")
   .action(async () => {
     try {
-      console.log('Checking for updates...');
-      const result = execSync('npm view dummie-tools version', { encoding: 'utf8' }).trim();
-      
+      console.log("Checking for updates...");
+      const result = execSync("npm view dummie-tools version", { encoding: "utf8" }).trim();
+
       if (result === version) {
         console.log(`You are using the latest version (${version}).`);
       } else {
         console.log(`Current version: ${version}`);
         console.log(`Latest version: ${result}`);
-        console.log('You can update using: npm install -g dummie-tools@latest');
+        console.log("You can update using: npm install -g dummie-tools@latest");
       }
     } catch (err) {
-      console.error('Failed to check for updates:', err instanceof Error ? err.message : String(err));
+      console.error(
+        "Failed to check for updates:",
+        err instanceof Error ? err.message : String(err),
+      );
     }
   });
 
 // Browser detection command - helps with puppeteer configuration
 program
-  .command('browser-detect')
-  .description('detect browser installations for translation feature')
+  .command("browser-detect")
+  .description("detect browser installations for translation feature")
   .action(() => {
-    console.log('Detecting browsers for translation feature...');
-    
+    console.log("Detecting browsers for translation feature...");
+
     // Common Chrome paths by platform
     const chromePaths = {
       win32: [
-        'C:/Program Files/Google/Chrome/Application/chrome.exe',
-        'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-        process.env.LOCALAPPDATA + '/Google/Chrome/Application/chrome.exe'
+        "C:/Program Files/Google/Chrome/Application/chrome.exe",
+        "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
+        `${process.env.LOCALAPPDATA}/Google/Chrome/Application/chrome.exe`,
       ],
       darwin: [
-        '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-        '/Applications/Chromium.app/Contents/MacOS/Chromium'
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Chromium.app/Contents/MacOS/Chromium",
       ],
-      linux: [
-        '/usr/bin/google-chrome',
-        '/usr/bin/chromium-browser',
-        '/usr/bin/chromium'
-      ]
+      linux: ["/usr/bin/google-chrome", "/usr/bin/chromium-browser", "/usr/bin/chromium"],
     };
-    
+
     // Get paths for current platform
-    const paths = chromePaths[process.platform as 'win32' | 'darwin' | 'linux'] || [];
+    const paths = chromePaths[process.platform as "win32" | "darwin" | "linux"] || [];
     let browserFound = false;
-    
+
     for (const path of paths) {
       try {
         if (existsSync(path)) {
           console.log(`✅ Found Chrome at: ${path}`);
-          console.log('');
-          console.log('To use this browser for translations, set the CHROME_PATH environment variable:');
-          console.log('');
-          if (process.platform === 'win32') {
+          console.log("");
+          console.log(
+            "To use this browser for translations, set the CHROME_PATH environment variable:",
+          );
+          console.log("");
+          if (process.platform === "win32") {
             console.log(`setx CHROME_PATH "${path}"`);
           } else {
             console.log(`export CHROME_PATH="${path}"`);
@@ -230,19 +224,19 @@ program
           browserFound = true;
           break;
         }
-      } catch (e) {
+      } catch (_e) {
         // Ignore errors
       }
     }
-    
+
     if (!browserFound) {
-      console.log('❌ No Chrome installation found in common locations.');
-      console.log('');
-      console.log('Manual configuration needed:');
-      console.log('1. Install Google Chrome');
-      console.log('2. Set the CHROME_PATH environment variable to your chrome.exe location');
-      console.log('');
-      if (process.platform === 'win32') {
+      console.log("❌ No Chrome installation found in common locations.");
+      console.log("");
+      console.log("Manual configuration needed:");
+      console.log("1. Install Google Chrome");
+      console.log("2. Set the CHROME_PATH environment variable to your chrome.exe location");
+      console.log("");
+      if (process.platform === "win32") {
         console.log('Example: setx CHROME_PATH "C:/path/to/chrome.exe"');
       } else {
         console.log('Example: export CHROME_PATH="/path/to/chrome"');

@@ -12,19 +12,20 @@
   },
   "files": [
     "dist",
-    "LICENSE",
-    "postinstall.js"
+    "LICENSE"
   ],
   "scripts": {
     "build": "node build.js",
     "start": "ts-node src/cli.ts",
     "prepublishOnly": "npm run build",
-    "postinstall": "node postinstall.js",
-    "test": "echo \"No tests specified\" && exit 0",
+    "test": "vitest run",
     "version-status": "node version-helper.js status",
     "version-dev": "node version-helper.js dev",
     "version-release": "node version-helper.js release",
-    "dev": "ts-node src/cli.ts"
+    "dev": "ts-node src/cli.ts",
+    "pretest": "npm run build",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write ."
   },
   "keywords": [
     "cli",
@@ -45,7 +46,7 @@
   },
   "homepage": "https://github.com/sondoannam/dummy-tools#readme",
   "engines": {
-    "node": ">=14.0.0"
+    "node": ">=20"
   },
   "dependencies": {
     "@vitalets/google-translate-api": "^9.2.1",

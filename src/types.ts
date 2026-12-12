@@ -124,7 +124,7 @@ export function isString(value: unknown): value is string {
  * @returns True if the value is a number, false otherwise
  */
 export function isNumber(value: unknown): value is number {
-  return typeof value === "number" && !isNaN(value);
+  return typeof value === "number" && !Number.isNaN(value);
 }
 
 /**

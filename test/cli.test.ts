@@ -1,6 +1,6 @@
-import { spawnSync } from "child_process";
-import * as fs from "fs";
-import * as path from "path";
+import { spawnSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { makeTree } from "./helpers";
 
@@ -35,9 +35,13 @@ describe("dummie CLI (built)", () => {
     const root = makeTree(many);
     const shell = process.platform === "win32" ? undefined : "/bin/sh";
     if (!shell) return; // `head` is not available on Windows runners
-    const res = spawnSync(shell, ["-c", `"${process.execPath}" "${cli}" strucview -n -d "${root}" | head -1`], {
-      encoding: "utf8",
-    });
+    const res = spawnSync(
+      shell,
+      ["-c", `"${process.execPath}" "${cli}" strucview -n -d "${root}" | head -1`],
+      {
+        encoding: "utf8",
+      },
+    );
     expect(res.stderr).not.toContain("EPIPE");
   });
 });

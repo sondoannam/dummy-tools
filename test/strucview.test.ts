@@ -1,4 +1,4 @@
-import * as path from "path";
+import * as path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SKIP_DIRS, parseLevel, renderTree } from "../src/strucview";
 import { linkDir, makeTree } from "./helpers";
