@@ -1,28 +1,38 @@
-import { execSync } from "node:child_process";
 import type { Command } from "commander";
-import { getVersion } from "../version";
+import { getVersion, isStandalone } from "../version";
+
+const REGISTRY_URL = "https://registry.npmjs.org/dummie-tools/latest";
 
 export function registerVersionCheck(program: Command): void {
   program
     .command("version-check")
     .description("check for new version of dummie-tools")
-    .action(() => {
+    .action(async () => {
       const version = getVersion();
       try {
         console.log("Checking for updates...");
-        const latest = execSync("npm view dummie-tools version", { encoding: "utf8" }).trim();
+        // Ask the registry directly, so the standalone binary works without npm.
+        const res = await fetch(REGISTRY_URL, { signal: AbortSignal.timeout(10_000) });
+        if (!res.ok) throw new Error(`registry answered ${res.status}`);
+        const latest = ((await res.json()) as { version?: unknown }).version;
+        if (typeof latest !== "string") throw new Error("registry gave no version");
         if (latest === version) {
           console.log(`You are using the latest version (${version}).`);
         } else {
           console.log(`Current version: ${version}`);
           console.log(`Latest version: ${latest}`);
-          console.log("You can update using: npm install -g dummie-tools@latest");
+          console.log(
+            isStandalone()
+              ? "To update, run the install script again (see the README)."
+              : "You can update using: npm install -g dummie-tools@latest",
+          );
         }
       } catch (err) {
         console.error(
           "Failed to check for updates:",
           err instanceof Error ? err.message : String(err),
         );
+        process.exitCode = 1;
       }
     });
 }

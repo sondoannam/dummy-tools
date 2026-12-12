@@ -1,6 +1,8 @@
 # Releasing dummie-tools
 
-Releases are published to npm by GitHub Actions when a version tag is pushed.
+Releases are published by GitHub Actions when a version tag is pushed: the
+`Publish` workflow puts the package on npm, and the `Binaries` workflow builds
+the standalone binaries and attaches them to a GitHub Release.
 
 ## One-time setup
 
@@ -34,7 +36,14 @@ npm no longer accepts classic (automation) tokens. Pick one of these:
    ```
 
 The `Publish` workflow then checks that the tag matches `package.json`, runs the
-tests and publishes with npm provenance.
+tests and publishes with npm provenance. The `Binaries` workflow builds the six
+binaries (Linux, macOS and Windows, each x64 and arm64), installs and runs each one
+on its own OS, then creates the GitHub Release with the archives, `SHA256SUMS`
+and the two install scripts. The install scripts fetch from the latest release,
+so they serve the new version as soon as that release exists.
+
+The `Binaries` workflow also runs on every pull request, without the release
+step, so a change that breaks the binary shows up before it is merged.
 
 ## Check a build locally before releasing
 

@@ -68,6 +68,14 @@ describe("dummie CLI (built)", () => {
     }
   });
 
+  it("reports the npm install in info, not the standalone binary", () => {
+    const res = run(["info"]);
+    expect(res.status).toBe(0);
+    expect(res.stdout).toContain(`Version: ${pkg.version}`);
+    expect(res.stdout).toContain("Node Version");
+    expect(res.stdout).not.toContain("standalone");
+  });
+
   it("no longer has translate or browser-detect", () => {
     for (const cmd of ["translate", "browser-detect"]) {
       const res = run([cmd, "hello"]);
