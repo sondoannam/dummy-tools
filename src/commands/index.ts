@@ -1,4 +1,5 @@
 import type { Command } from "commander";
+import { registerClaude } from "./claude";
 import { registerInfo } from "./info";
 import { registerStrucview } from "./strucview";
 import { registerVersionCheck } from "./version-check";
@@ -12,4 +13,5 @@ export function registerCommands(program: Command): void {
   registerStrucview(program);
   registerInfo(program);
   registerVersionCheck(program);
+  registerClaude(program);
 }

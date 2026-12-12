@@ -108,6 +108,63 @@ Check if you're running the latest version of dummie-tools.
 dummie version-check
 ```
 
+### claude
+
+Use several Claude Code accounts with one setup, and switch by hand when one hits its usage limit.
+Each account gets its own config directory (a **profile**) with its own login, via Claude Code's
+`CLAUDE_CONFIG_DIR`. Your skills, agents, commands, hooks, rules, `CLAUDE.md`, `keybindings.json`,
+settings, user MCP servers and plugins live once in a store at `~/.dummie/claude` and are shared
+by every profile.
+
+```bash
+dummie claude capture          # copy the setup of ~/.claude (profile "main") into the store
+dummie claude add alt          # new profile in ~/.claude-alt with the same setup
+dummie claude run alt          # start Claude Code with it; run /login once inside
+```
+
+When an account hits its limit, quit Claude Code and start it with another profile:
+
+```bash
+dummie claude run alt -- --continue    # arguments after -- go to claude
+```
+
+| Command                                           | What it does                                                                  |
+| ------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `capture [--from <profile>]`                      | Copy the shareable setup of a profile into the store (default `main`)         |
+| `add <name> [--dir <path>] [--no-apply]`          | Register a profile (default dir `~/.claude-<name>`) and apply the store to it |
+| `apply [profiles...] [--dry-run] [--no-plugins]`  | Bring profiles in line with the store (default: all)                          |
+| `status`                                          | List profiles, whether each is signed in, and what differs from the store     |
+| `run <name> [-- args]`                            | Start `claude` with that profile                                              |
+| `env <name> [--shell bash\|zsh\|fish\|pwsh\|cmd]` | Print the command that points the current shell at a profile                  |
+| `backup [--out <dir>]`                            | Copy the store to a folder                                                    |
+| `remove <name>`                                   | Forget a profile (its directory and login stay on disk)                       |
+
+How each part is shared:
+
+- **Folders** (`agents`, `commands`, `output-styles`, `hooks`, `rules`) are linked to the store
+  (a junction on Windows, which needs no admin rights), so an edit in any profile shows up in all.
+- **Skills** are linked one by one, because `skills/synced/` holds the skills of the signed-in
+  claude.ai account and stays with each profile.
+- **`CLAUDE.md` and `keybindings.json`** are copied (editors that save by replacing the file
+  would break a link). Edit them in one profile, then `capture --from <profile>` and `apply`.
+- **`settings.json`** comes from `settings.base.json`, merged with
+  `~/.dummie/claude/profiles/<name>/settings.override.json` when that file exists.
+  `enabledPlugins` and `extraKnownMarketplaces` stay as each profile has them.
+- **MCP servers**: only the `mcpServers` key of `.claude.json` is replaced. Account details,
+  project trust and everything else in that file are left alone. `mcp.json` in the store can hold
+  API keys from your servers' settings, so it is written readable by you only.
+- **Plugins** you installed from marketplaces are reinstalled with `claude plugin marketplace add`
+  and `claude plugin install`. Plugins synced from your claude.ai account (`@synced`) are not
+  copied, since they belong to the account.
+
+What it never does: read, copy or change logins (`.credentials.json`, the macOS Keychain, the
+account keys in `.claude.json`), or switch accounts on its own. `status` only checks that a login
+exists.
+
+Every `apply` moves whatever it replaces to `~/.dummie/claude/backups/` first (the 20 newest
+snapshots are kept), and `--dry-run` shows the changes without making them. Close Claude Code
+sessions of a profile before applying to it, since Claude Code writes `.claude.json` too.
+
 ## Global Options
 
 These options are available with all commands:
@@ -123,6 +180,7 @@ These options are available with all commands:
 - Automatic collapsing of large directories like node_modules
 - Customizable depth for directory traversal
 - System diagnostics and version checking
+- Claude Code profiles: one shared setup for several accounts
 
 ## Development
 
