@@ -84,37 +84,6 @@ face-recognition-server
 
 Directories are listed first, and `[...]` marks a directory deeper than `--level`.
 
-### translate
-
-Translate text between languages with the Google Translate web API.
-
-```bash
-dummie translate <text> [options]
-```
-
-Options:
-
-- `-f, --from <lang>`: Source language code (default: "en")
-- `-t, --to <lang>`: Target language code (default: "vi")
-
-Examples:
-
-```bash
-# From French to English
-dummie translate "Bonjour le monde" --from fr --to en
-# Output: Hello world
-
-# From English to French
-dummie translate "Hello, how are you today?" --from en --to fr
-# Output: Bonjour, comment vas-tu aujourd'hui?
-
-# From Vietnamese to English
-dummie translate "Vô lý" --from vi --to en
-# Output: Unreasonable
-```
-
-This uses Google Translate's unofficial web API, so it needs internet access and Google may rate-limit heavy use (the error then says so). Earlier versions fell back to driving Chrome through Puppeteer; that fallback is gone, so no browser is needed.
-
 ### info
 
 Display information about your system and environment.
@@ -153,7 +122,6 @@ These options are available with all commands:
 - Directory-first sorting in tree views
 - Automatic collapsing of large directories like node_modules
 - Customizable depth for directory traversal
-- Text translation with fallback mechanism
 - System diagnostics and version checking
 
 ## Development
@@ -166,9 +134,9 @@ npm run lint:fix
 ```
 
 Each command lives in `src/commands/<name>.ts`, which only declares its options;
-the code that does the work is imported inside the action, so `dummie --help`
-and `dummie strucview` start without loading the translate dependency. To add a
-command, create a module there and register it in `src/commands/index.ts`.
+the code that does the work is imported inside the action, so a command's
+dependencies load only when that command runs. To add a command, create a
+module there and register it in `src/commands/index.ts`.
 
 Releases: see [PUBLISHING.md](PUBLISHING.md).
 

@@ -13,7 +13,6 @@ export {
   printTree,
   renderTree,
 } from "./strucview";
-export { translateText } from "./translate";
 
 // Export types
 export * from "./types";

@@ -46,7 +46,6 @@
     "node": ">=20"
   },
   "dependencies": {
-    "@vitalets/google-translate-api": "^9.2.1",
     "commander": "^14.0.0"
   },
   "devDependencies": {
