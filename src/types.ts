@@ -17,24 +17,33 @@ export interface PrintTreeOptions {
   maxDepth: number;
 
   /**
-   * Prefix for formatting each line
+   * @deprecated Unused; kept for backward compatibility.
    */
   prefix?: string;
 
   /**
-   * Current recursion depth
+   * @deprecated Unused; kept for backward compatibility.
    */
   depth?: number;
 
   /**
-   * Additional directory names to skip (in addition to defaults)
+   * Directory names (e.g. "coverage") or paths relative to dirPath
+   * (e.g. "packages/app/build", "./packages/app/build" or "packages\\app\\build")
+   * to skip, in addition to the defaults
    */
-  skipDirs?: Set<string>;
+  skipDirs?: Iterable<string>;
 
   /**
-   * Whether to interactively prompt for skipping directories
+   * Whether to interactively prompt for skipping default directories.
+   * Defaults to true only when both stdin and stdout are terminals.
    */
   interactive?: boolean;
+
+  /**
+   * Custom prompt used in interactive mode; resolves true to skip.
+   * Defaults to a terminal y/n question.
+   */
+  prompt?: (dirName: string) => Promise<boolean>;
 }
 
 /**
@@ -116,7 +125,7 @@ export function isString(value: unknown): value is string {
  * @returns True if the value is a number, false otherwise
  */
 export function isNumber(value: unknown): value is number {
-  return typeof value === "number" && !isNaN(value);
+  return typeof value === "number" && !Number.isNaN(value);
 }
 
 /**
