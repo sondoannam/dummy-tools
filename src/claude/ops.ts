@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { expandHome } from "../config";
 import {
   type ClaudeCli,
   isPortablePlugin,
@@ -550,12 +551,6 @@ function pruneBackups(dir: string) {
 function ensureDir(dir: string): string {
   fs.mkdirSync(dir, { recursive: true });
   return dir;
-}
-
-export function expandHome(p: string): string {
-  return p === "~" || p.startsWith("~/") || p.startsWith("~\\")
-    ? path.join(os.homedir(), p.slice(1))
-    : p;
 }
 
 function displayPath(p: string): string {

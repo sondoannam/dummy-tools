@@ -44,6 +44,36 @@ export interface PrintTreeOptions {
    * Defaults to a terminal y/n question.
    */
   prompt?: (dirName: string) => Promise<boolean>;
+
+  /**
+   * Hide what .gitignore files ignore (and the .git folder). Default false.
+   */
+  gitignore?: boolean;
+
+  /**
+   * List directories only. Default false.
+   */
+  dirsOnly?: boolean;
+
+  /**
+   * Output format for printTree. Default "text".
+   */
+  format?: TreeFormat;
+}
+
+/** "text" draws the tree, "md" wraps it in a code fence, "json" prints nested nodes. */
+export type TreeFormat = "text" | "md" | "json";
+
+/** One entry of a directory tree. */
+export interface TreeNode {
+  name: string;
+  type: "dir" | "file" | "symlink";
+  /** Where a symlink points. */
+  target?: string;
+  /** Entries of a directory that was read. */
+  children?: TreeNode[];
+  /** True for a directory at the depth limit, whose entries were not read. */
+  truncated?: boolean;
 }
 
 /**
@@ -96,6 +126,21 @@ export interface StrucViewCommandOptions {
    * Whether to interactively prompt for skipping directories
    */
   interactive: boolean;
+
+  /** Respect .gitignore files (undefined: use the config file). */
+  gitignore?: boolean;
+
+  /** List directories only. */
+  dirsOnly?: boolean;
+
+  /** Wrap the tree in a markdown code fence. */
+  md?: boolean;
+
+  /** Print the tree as JSON. */
+  json?: boolean;
+
+  /** Also copy the output to the clipboard. */
+  copy?: boolean;
 }
 
 /**

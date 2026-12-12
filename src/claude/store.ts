@@ -1,5 +1,6 @@
 import * as os from "node:os";
 import * as path from "node:path";
+import { expandHome, loadConfig } from "../config";
 import { readJson, writeJsonAtomic } from "./fsutil";
 
 /** Directories shared by linking. `skills` is linked entry by entry (see SKILL_DIR). */
@@ -25,10 +26,12 @@ export interface ProfilesFile {
 
 export const DEFAULT_PROFILE = "main";
 
-/** Store root. DUMMIE_CLAUDE_HOME overrides it (used by tests). */
+/** Store root: DUMMIE_CLAUDE_HOME (used by tests), then claude.storeDir in the config file. */
 export function storeHome(): string {
-  return process.env.DUMMIE_CLAUDE_HOME
-    ? path.resolve(process.env.DUMMIE_CLAUDE_HOME)
+  if (process.env.DUMMIE_CLAUDE_HOME) return path.resolve(process.env.DUMMIE_CLAUDE_HOME);
+  const configured = loadConfig().claude?.storeDir;
+  return configured
+    ? path.resolve(expandHome(configured))
     : path.join(os.homedir(), ".dummie", "claude");
 }
 
