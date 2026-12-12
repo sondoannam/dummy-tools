@@ -28,13 +28,14 @@ export interface PrintTreeOptions {
 
   /**
    * Directory names (e.g. "coverage") or paths relative to dirPath
-   * (e.g. "packages/app/build") to skip, in addition to the defaults
+   * (e.g. "packages/app/build", "./packages/app/build" or "packages\\app\\build")
+   * to skip, in addition to the defaults
    */
   skipDirs?: Iterable<string>;
 
   /**
    * Whether to interactively prompt for skipping default directories.
-   * Defaults to true only when stdin is a terminal.
+   * Defaults to true only when both stdin and stdout are terminals.
    */
   interactive?: boolean;
 

@@ -8,7 +8,7 @@ on:
 
 permissions:
   contents: read
-  id-token: write # npm provenance
+  id-token: write # npm trusted publishing (OIDC) and provenance
 
 jobs:
   publish:
@@ -27,8 +27,12 @@ jobs:
             echo "Tag $GITHUB_REF_NAME does not match package.json $VERSION"
             exit 1
           fi
+      # Trusted publishing needs npm 11.5.1 or newer
+      - run: npm install -g npm@11
       - run: npm ci
       - run: npm test
+      # Uses trusted publishing when it is set up on npmjs.com;
+      # otherwise falls back to the NPM_TOKEN secret (granular token).
       - run: npm publish --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

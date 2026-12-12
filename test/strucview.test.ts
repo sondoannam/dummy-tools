@@ -1,6 +1,12 @@
 import * as path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_SKIP_DIRS, parseLevel, renderTree } from "../src/strucview";
+import {
+  canPrompt,
+  DEFAULT_SKIP_DIRS,
+  normalizeSkipEntry,
+  parseLevel,
+  renderTree,
+} from "../src/strucview";
 import { linkDir, makeTree } from "./helpers";
 
 const body = (lines: string[]) => lines.slice(1).join("\n");
@@ -76,6 +82,21 @@ describe("renderTree", () => {
     expect(lines.filter((l) => l.endsWith("out"))).toHaveLength(1);
   });
 
+  it("matches relative skip paths written with ./, backslashes or a trailing slash", async () => {
+    const root = makeTree(["apps/web/out/a.js", "apps/api/out/b.js", "apps/docs/out/c.js"]);
+    const lines = await renderTree({
+      dirPath: root,
+      maxDepth: 5,
+      interactive: false,
+      skipDirs: ["./apps/web/out", "apps\\api\\out", "apps/docs/out/"],
+    });
+    const text = body(lines);
+    expect(text).not.toContain("a.js");
+    expect(text).not.toContain("b.js");
+    expect(text).not.toContain("c.js");
+    expect(text).toContain("web");
+  });
+
   it("does not follow directory symlinks", async () => {
     const root = makeTree(["real/file.txt"]);
     linkDir(path.join(root, "real"), path.join(root, "loop"));
@@ -94,5 +115,38 @@ describe("renderTree", () => {
     await expect(
       renderTree({ dirPath: path.join(root, "f.txt"), maxDepth: 1, interactive: false }),
     ).rejects.toThrow(/Not a directory/);
+  });
+});
+
+describe("normalizeSkipEntry", () => {
+  it("keeps bare names and normalizes paths", () => {
+    expect(normalizeSkipEntry("coverage")).toBe("coverage");
+    expect(normalizeSkipEntry("./apps/web/out")).toBe("apps/web/out");
+    expect(normalizeSkipEntry("apps\\web\\out\\")).toBe("apps/web/out");
+    expect(normalizeSkipEntry("./")).toBe("");
+  });
+});
+
+describe("canPrompt", () => {
+  it("needs both stdin and stdout to be terminals", () => {
+    const stdin = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+    const stdout = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
+    const set = (input: boolean, output: boolean) => {
+      Object.defineProperty(process.stdin, "isTTY", { value: input, configurable: true });
+      Object.defineProperty(process.stdout, "isTTY", { value: output, configurable: true });
+    };
+    try {
+      set(true, true);
+      expect(canPrompt()).toBe(true);
+      set(true, false);
+      expect(canPrompt()).toBe(false);
+      set(false, true);
+      expect(canPrompt()).toBe(false);
+    } finally {
+      if (stdin) Object.defineProperty(process.stdin, "isTTY", stdin);
+      else delete (process.stdin as { isTTY?: boolean }).isTTY;
+      if (stdout) Object.defineProperty(process.stdout, "isTTY", stdout);
+      else delete (process.stdout as { isTTY?: boolean }).isTTY;
+    }
   });
 });

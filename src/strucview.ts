@@ -51,6 +51,25 @@ export function parseLevel(input: string): number {
   return Number.parseInt(input, 10);
 }
 
+/**
+ * True when a person can answer prompts: both stdin and stdout are terminals.
+ * When output is piped or redirected, prompts would end up in the output.
+ */
+export function canPrompt(): boolean {
+  return Boolean(process.stdin.isTTY && process.stdout.isTTY);
+}
+
+/**
+ * Bring a user-given skip entry to the form `toRelative()` produces:
+ * forward slashes, no leading "./", no trailing "/". Bare names stay bare.
+ */
+export function normalizeSkipEntry(entry: string): string {
+  return entry
+    .replace(/\\/g, "/")
+    .replace(/^(\.\/)+/, "")
+    .replace(/\/+$/, "");
+}
+
 /** Relative path from the root, always with forward slashes. */
 function toRelative(rootPath: string, fullPath: string): string {
   return path.relative(rootPath, fullPath).split(path.sep).join("/");
@@ -81,7 +100,11 @@ async function collectSkips(
   interactive: boolean,
   prompt: (dirName: string) => Promise<boolean>,
 ): Promise<Set<string>> {
-  const skip = new Set(initial);
+  const skip = new Set<string>();
+  for (const entry of initial) {
+    const normalized = normalizeSkipEntry(entry);
+    if (normalized) skip.add(normalized);
+  }
 
   if (!interactive) {
     for (const name of DEFAULT_SKIP_DIRS) skip.add(name);
@@ -168,14 +191,14 @@ async function renderLevel(
 
 /**
  * Build the directory tree as an array of lines (no printing).
- * Interactive prompts only happen when stdin is a terminal, unless
- * `interactive` is passed explicitly.
+ * Interactive prompts only happen when stdin and stdout are terminals,
+ * unless `interactive` is passed explicitly.
  */
 export async function renderTree({
   dirPath,
   maxDepth,
   skipDirs = new Set(),
-  interactive = Boolean(process.stdin.isTTY),
+  interactive = canPrompt(),
   prompt = askOnTerminal,
 }: PrintTreeOptions): Promise<string[]> {
   const stats = await fs.promises.stat(dirPath);

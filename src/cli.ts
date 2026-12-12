@@ -28,7 +28,7 @@ import { execSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Command } from "commander";
-import { parseLevel, printTree } from "./strucview";
+import { canPrompt, parseLevel, printTree } from "./strucview";
 import { translateText } from "./translate";
 import type { StrucViewCommandOptions, TranslateCommandOptions } from "./types";
 
@@ -112,7 +112,7 @@ program
         maxDepth,
         skipDirs,
         // Only prompt when a person can answer (not in pipes, scripts or CI)
-        interactive: options.interactive && Boolean(process.stdin.isTTY),
+        interactive: options.interactive && canPrompt(),
       });
     } catch (error) {
       console.error(

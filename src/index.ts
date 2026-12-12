@@ -5,7 +5,14 @@
  */
 
 // Export the main functionality
-export { DEFAULT_SKIP_DIRS, parseLevel, printTree, renderTree } from "./strucview";
+export {
+  canPrompt,
+  DEFAULT_SKIP_DIRS,
+  normalizeSkipEntry,
+  parseLevel,
+  printTree,
+  renderTree,
+} from "./strucview";
 export { translateText } from "./translate";
 
 // Export types
