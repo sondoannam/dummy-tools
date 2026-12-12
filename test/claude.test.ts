@@ -351,6 +351,19 @@ describe("edge cases", () => {
     expect(isLink(path.join(skills, "review"))).toBe(true);
   });
 
+  // Relative directory links need admin rights on Windows, where linkDir uses junctions anyway
+  it.skipIf(process.platform === "win32")("keeps skills/synced from a relative skills link", () => {
+    capture(ctx);
+    const alt = addProfile(ctx, "alt");
+    write(path.join(home, "dotfiles-skills", "synced", "acct", "SKILL.md"), "# acct");
+    fs.mkdirSync(alt.dir, { recursive: true });
+    fs.symlinkSync(path.join("..", "dotfiles-skills"), path.join(alt.dir, "skills"));
+    const res = apply(ctx, ["alt"], { plugins: false });
+    expect(res.failed).toEqual([]);
+    const synced = path.join(alt.dir, "skills", "synced", "acct", "SKILL.md");
+    expect(fs.readFileSync(synced, "utf8")).toBe("# acct");
+  });
+
   it("replaces a folder that sits where a shared file belongs", () => {
     capture(ctx);
     const alt = addProfile(ctx, "alt");
