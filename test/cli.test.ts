@@ -8,6 +8,7 @@ import { makeTree } from "./helpers";
 const cli = path.join(__dirname, "..", "dist", "cli.js");
 const run = (args: string[], input?: string) =>
   spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", input, timeout: 15000 });
+const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8"));
 
 describe("dummie CLI (built)", () => {
   beforeAll(() => {
@@ -43,5 +44,27 @@ describe("dummie CLI (built)", () => {
       },
     );
     expect(res.stderr).not.toContain("EPIPE");
+  });
+
+  it("prints the package version", () => {
+    const res = run(["--version"]);
+    expect(res.status).toBe(0);
+    expect(res.stdout.trim()).toBe(pkg.version);
+  });
+
+  it("lists the commands in --help", () => {
+    const res = run(["--help"]);
+    expect(res.status).toBe(0);
+    for (const cmd of ["strucview", "info", "version-check"]) {
+      expect(res.stdout).toContain(cmd);
+    }
+  });
+
+  it("no longer has translate or browser-detect", () => {
+    for (const cmd of ["translate", "browser-detect"]) {
+      const res = run([cmd, "hello"]);
+      expect(res.status).not.toBe(0);
+      expect(res.stderr).toMatch(/unknown command/);
+    }
   });
 });

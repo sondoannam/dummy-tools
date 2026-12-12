@@ -84,37 +84,6 @@ face-recognition-server
 
 Directories are listed first, and `[...]` marks a directory deeper than `--level`.
 
-### translate
-
-Translate text between languages using Google Translate API with a Puppeteer fallback mechanism.
-
-```bash
-dummie translate <text> [options]
-```
-
-Options:
-
-- `-f, --from <lang>`: Source language code (default: "en")
-- `-t, --to <lang>`: Target language code (default: "vi")
-
-Examples:
-
-```bash
-# From French to English
-dummie translate "Bonjour le monde" --from fr --to en
-# Output: Hello world
-
-# From English to French
-dummie translate "Hello, how are you today?" --from en --to fr
-# Output: Bonjour, comment vas-tu aujourd'hui?
-
-# From Vietnamese to English
-dummie translate "Vô lý" --from vi --to en
-# Output: Unreasonable
-```
-
-The translation feature uses a reliable HTTP API first and falls back to a browser-based method if the API fails, ensuring robust translations even during API limitations.
-
 ### info
 
 Display information about your system and environment.
@@ -139,27 +108,6 @@ Check if you're running the latest version of dummie-tools.
 dummie version-check
 ```
 
-### browser-detect
-
-Detect browser installations for the translation feature.
-
-```bash
-dummie browser-detect
-```
-
-This command helps you configure the Chrome browser path for the translation feature's fallback mechanism. It will scan common installation locations and provide instructions for setting the `CHROME_PATH` environment variable.
-
-Example output:
-
-```
-Detecting browsers for translation feature...
-✅ Found Chrome at: C:/Program Files/Google/Chrome/Application/chrome.exe
-
-To use this browser for translations, set the CHROME_PATH environment variable:
-
-setx CHROME_PATH "C:/Program Files/Google/Chrome/Application/chrome.exe"
-```
-
 ## Global Options
 
 These options are available with all commands:
@@ -174,7 +122,6 @@ These options are available with all commands:
 - Directory-first sorting in tree views
 - Automatic collapsing of large directories like node_modules
 - Customizable depth for directory traversal
-- Text translation with fallback mechanism
 - System diagnostics and version checking
 
 ## Development
@@ -185,6 +132,11 @@ npm test          # builds, then runs vitest
 npm run lint      # Biome lint + format check
 npm run lint:fix
 ```
+
+Each command lives in `src/commands/<name>.ts`, which only declares its options;
+the code that does the work is imported inside the action, so a command's
+dependencies load only when that command runs. To add a command, create a
+module there and register it in `src/commands/index.ts`.
 
 Releases: see [PUBLISHING.md](PUBLISHING.md).
 
