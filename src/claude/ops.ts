@@ -243,13 +243,19 @@ export function planProfile(
     if (replaceFolder) {
       // skills/ must be a real folder so skills/synced stays with the account
       add(`replace ${SKILL_DIR} with a folder (old one kept in backup)`, (b) => {
-        const moved = path.join(b(), SKILL_DIR);
-        movePath(skills, moved);
+        // Resolve first: a relative link no longer points anywhere once it is moved
+        let oldTarget: string | undefined;
+        try {
+          oldTarget = fs.realpathSync(skills);
+        } catch {
+          oldTarget = undefined; // a broken link has nothing to keep
+        }
+        movePath(skills, path.join(b(), SKILL_DIR));
         fs.mkdirSync(skills, { recursive: true });
         // Account entries (skills/synced) stay with this profile, not in the backup
         for (const entry of ACCOUNT_SKILL_ENTRIES) {
-          const from = path.join(moved, entry);
-          if (lstatSafe(from) && fs.statSync(moved).isDirectory()) {
+          const from = oldTarget && path.join(oldTarget, entry);
+          if (from && lstatSafe(from)) {
             fs.cpSync(from, path.join(skills, entry), { recursive: true, verbatimSymlinks: true });
           }
         }
