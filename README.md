@@ -4,6 +4,8 @@ A collection of useful command-line utilities built with TypeScript.
 
 ## Installation
 
+Requires Node.js 20 or newer.
+
 ```bash
 npm install -g dummie-tools
 ```
@@ -26,87 +28,61 @@ dummie strucview [options]
 
 Options:
 
-- `-l, --level <n>`: Maximum depth level to display (default: "3")
+- `-l, --level <n>`: Maximum depth level to display (default: "3"); use `la` for all levels
 - `-d, --dir <path>`: Directory to scan (default: ".")
-- `-s, --skip <name>`: Directory name to skip (can be used multiple times)
-- `-n, --no-interactive`: Disable interactive prompts for directories
+- `-s, --skip <name|path>`: Directory name (`dist`) or path relative to `--dir` (`apps/web/out`) to skip; can be used multiple times
+- `-n, --no-interactive`: Don't ask; skip all common directories
 
-Use `la` as the level to display all levels:
+Common directories are `node_modules`, `.next`, `dist`, `build`, `.git` and `.github`.
 
-```bash
-dummie strucview --level la
-```
-
-Example with skip option:
-
-```bash
-# Skip both 'node_modules' and 'dist' directories
-dummie strucview --skip node_modules --skip dist
-
-# Shorthand version
-dummie strucview -s node_modules -s dist
-```
-
-By default, you'll be prompted interactively for each common directory (node_modules, .git, etc.) and any directories you choose to skip will be completely excluded from the output:
+In a terminal, you're asked once per common directory name, and your answer applies to that name at every depth of the tree:
 
 ```
 Skip directory "node_modules"? (y/n): y
 Skip directory ".git"? (y/n): y
 ```
 
-If you want to disable the interactive prompts:
+With `-n`, or when the output is not interactive (piped, redirected, CI), nothing is asked and all common directories are skipped:
 
 ```bash
-# Disable interactive prompts
-dummie strucview --no-interactive
-
-# Shorthand version
 dummie strucview -n
+dummie strucview > tree.txt
+dummie strucview -s coverage -s apps/web/out
 ```
 
-Example output:
+Symlinks are listed as `name -> target` and never followed.
+
+Example output (`dummie strucview -n -l 2`):
 
 ```
 face-recognition-server
 ├── __pycache__
 │   ├── api.cpython-312.pyc
-│   ├── db.cpython-312.pyc
-│   ├── main.cpython-312.pyc
-    └── ws.cpython-312.pyc
-├── .git
-│   └── [...]
+│   └── db.cpython-312.pyc
 ├── static
 │   ├── index.html
 │   ├── script.js
-    └── style.css
+│   └── style.css
 ├── test-app
-│   ├── .github
-│   │   └── [...]
-│   ├── node_modules
-│   │   └── [...]
 │   ├── public
 │   │   └── [...]
-    └── src
+│   ├── src
+│   │   └── [...]
+│   └── package.json
 ├── tests
-│   ├── __pycache__
 │   ├── images
-    └── test_main.py
-├── venv
-│   ├── Include
-│   ├── Lib
-│   ├── Scripts
-    └── pyvenv.cfg
+│   │   └── [...]
+│   └── test_main.py
 ├── .env
 ├── .gitignore
 ├── api.py
 ├── db.py
 ├── main.py
 ├── README.md
-├── requirements.txt
-└── ws.py
+└── requirements.txt
 ```
 
-The tool automatically collapses large directories and shows a directory-first structure, making it easy to understand project layouts.
+Directories are listed first, and `[...]` marks a directory deeper than `--level`.
 
 ### translate
 
@@ -200,6 +176,17 @@ These options are available with all commands:
 - Customizable depth for directory traversal
 - Text translation with fallback mechanism
 - System diagnostics and version checking
+
+## Development
+
+```bash
+npm ci
+npm test          # builds, then runs vitest
+npm run lint      # Biome lint + format check
+npm run lint:fix
+```
+
+Releases: see [PUBLISHING.md](PUBLISHING.md).
 
 ## Issues
 
