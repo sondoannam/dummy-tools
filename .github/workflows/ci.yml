@@ -29,8 +29,25 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.node == 24
         run: |
           npm run lint
-          npx tsc --noEmit -p .
+          npm run typecheck
       - run: npm test
+
+  # release-please reads commit messages to pick the next version, so every
+  # commit a pull request brings in must follow Conventional Commits.
+  commits:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/check-commits.mjs "$BASE" "$HEAD"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
 
   # Users may run the CLI on Node 20 (engines >=20), but vitest needs 22+,
   # so on 20 we only smoke-test the built CLI.

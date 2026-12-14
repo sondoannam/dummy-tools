@@ -22,7 +22,9 @@
     "dev": "ts-node src/cli.ts",
     "pretest": "npm run build",
     "lint": "biome check .",
-    "lint:fix": "biome check --write ."
+    "lint:fix": "biome check --write .",
+    "typecheck": "tsc --noEmit -p .",
+    "check": "npm run lint && npm run typecheck && npm test"
   },
   "keywords": [
     "cli",
