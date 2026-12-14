@@ -1,64 +1,70 @@
 # Releasing dummie-tools
 
-Releases are published by GitHub Actions when a version tag is pushed: the
-`Publish` workflow puts the package on npm, and the `Binaries` workflow builds
-the standalone binaries and attaches them to a GitHub Release.
+Releases are automated with [release-please](https://github.com/googleapis/release-please).
+Nobody bumps versions, writes the changelog or pushes tags by hand.
+
+## How it works
+
+1. Pull requests are merged into `main` with
+   [Conventional Commit](https://www.conventionalcommits.org/) messages. CI checks them.
+2. On every push to `main`, the `Release` workflow (`.github/workflows/release.yml`)
+   runs release-please. It opens, or updates, one pull request titled
+   `chore(main): release X.Y.Z` that bumps `package.json`, `package-lock.json`,
+   `.release-please-manifest.json` and `CHANGELOG.md`.
+3. Merging that pull request runs the workflow again. This time release-please
+   tags `vX.Y.Z` and creates the GitHub Release as a draft, and the same run then:
+   - builds the six binaries, installs and runs each on its own OS, attaches
+     them with `SHA256SUMS` and the install scripts, and publishes the release.
+     Until then the install scripts keep serving the previous release;
+   - checks the tag matches `package.json`, runs the tests and publishes to npm
+     with provenance.
+
+| Commit                                         | Next version            |
+| ---------------------------------------------- | ----------------------- |
+| `fix: ...`                                     | patch (2.0.0 → 2.0.1)   |
+| `feat: ...`                                    | minor (2.0.0 → 2.1.0)   |
+| `feat!: ...` or a `BREAKING CHANGE:` footer    | major (2.0.0 → 3.0.0)   |
+| `docs:`, `chore:`, `ci:`, `test:`, `refactor:` | no release on their own |
+
+The release pull request is opened by the workflow's own token, so CI does not
+run on it. That is expected: it only changes the version and the changelog, and
+the code it releases already passed CI on `main`.
 
 ## One-time setup
 
-npm no longer accepts classic (automation) tokens. Pick one of these:
+1. **Let Actions open pull requests.** GitHub repository → Settings → Actions →
+   General → Workflow permissions → tick _Allow GitHub Actions to create and
+   approve pull requests_ → Save.
+2. **npm trusted publishing.** On npmjs.com, open the `dummie-tools` package →
+   Settings → Trusted publishing → GitHub Actions, and enter organization or user
+   `sondoannam`, repository `dummy-tools`, workflow filename `release.yml`, and no
+   environment. After the first release publishes this way, delete the `NPM_TOKEN`
+   repository secret, and on npmjs.com you can set publishing access to
+   _Require two-factor authentication and disallow tokens_.
 
-- **Trusted publishing (recommended, no token to rotate).** On npmjs.com, open
-  the `dummie-tools` package settings and add a trusted publisher for GitHub
-  Actions: user `sondoannam`, repository `dummy-tools`, workflow `publish.yml`.
-  The workflow already has `id-token: write` and installs npm 11, which this needs.
-  You can then delete the `NPM_TOKEN` secret.
-- **Granular access token.** Create one on npmjs.com with _Read and write_
-  access to the `dummie-tools` package only, _Bypass 2FA_ turned on (CI cannot
-  answer a 2FA prompt) and an expiry date. Save it as the repository secret
-  `NPM_TOKEN`, and renew it before it expires.
-
-## Release
-
-1. Make sure `main` is green in the CI workflow.
-2. Bump the version. This updates `package.json` and creates a `vX.Y.Z` git tag:
-
-   ```bash
-   npm version patch   # bug fixes
-   npm version minor   # new commands or options
-   npm version major   # breaking changes
-   ```
-
-3. Push the commit and the tag:
-
-   ```bash
-   git push --follow-tags
-   ```
-
-The `Publish` workflow then checks that the tag matches `package.json`, runs the
-tests and publishes with npm provenance. The `Binaries` workflow builds the six
-binaries (Linux, macOS and Windows, each x64 and arm64), installs and runs each one
-on its own OS, then creates the GitHub Release with the archives, `SHA256SUMS`
-and the two install scripts. The install scripts fetch from the latest release,
-so they serve the new version as soon as that release exists.
-
-The `Binaries` workflow also runs on every pull request, without the release
-step, so a change that breaks the binary shows up before it is merged.
+If trusted publishing is not set up, the workflow falls back to the `NPM_TOKEN`
+secret, which must then be a granular token with read and write access to
+`dummie-tools` only and _Bypass 2FA_ turned on.
 
 ## Check a build locally before releasing
 
 ```bash
 npm ci
-npm test          # builds, then runs vitest
-npm run lint
+npm run check     # lint, type-check, build and tests
 npm pack          # inspect the tarball that would be published
 ```
 
 ## Troubleshooting
 
-- **Tag does not match package.json**: the tag was created by hand. Delete it
-  (`git tag -d vX.Y.Z && git push origin :refs/tags/vX.Y.Z`) and use `npm version`.
+- **No release pull request appears**: check the `Release` run on `main`. "GitHub
+  Actions is not permitted to create or approve pull requests" means step 1 of the
+  setup is missing. Commits that are all `docs:`/`chore:` and the like produce no
+  release.
 - **403 or 404 on publish**: with trusted publishing, check that the user,
-  repository and workflow file name on npmjs.com match exactly. With a token,
-  check that `NPM_TOKEN` is a granular token that has not expired, can publish
-  `dummie-tools` and has _Bypass 2FA_ turned on.
+  repository and workflow file name on npmjs.com match exactly (`release.yml`).
+  With a token, check that `NPM_TOKEN` is a granular token that has not expired.
+- **A release was created but npm or binaries failed**: the GitHub Release stays a
+  draft if the binaries failed. Fix the cause, then re-run the failed jobs of that
+  `Release` run from the Actions tab. Re-running the whole
+  workflow does nothing, because release-please only reports a release on the run
+  that created it.

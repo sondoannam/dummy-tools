@@ -1,0 +1,84 @@
+name: Release
+
+# On every push to main, release-please keeps one "chore(main): release X.Y.Z"
+# pull request open with the next version and changelog, worked out from
+# Conventional Commit messages. Merging that PR runs this workflow again, which
+# tags the release, creates the GitHub Release, attaches the binaries and
+# publishes to npm. See PUBLISHING.md.
+#
+# Tags and releases made with GITHUB_TOKEN do not start other workflows, so
+# everything that follows a release runs here.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      sha: ${{ steps.release.outputs.sha }}
+    steps:
+      - uses: googleapis/release-please-action@v5
+        id: release
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  binaries:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/binaries.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}
+
+  npm:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing (OIDC) and provenance
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: "https://registry.npmjs.org"
+          cache: npm
+      - name: Tag must match package.json version
+        env:
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$TAG" ]; then
+            echo "Tag $TAG does not match package.json $version" >&2
+            exit 1
+          fi
+      # Trusted publishing needs npm 11.5.1 or newer
+      - run: npm install -g npm@11
+      - run: npm ci
+      - run: npm test
+      # Uses trusted publishing when it is set up on npmjs.com for release.yml;
+      # otherwise falls back to the NPM_TOKEN secret (granular token).
+      - run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

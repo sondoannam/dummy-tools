@@ -252,10 +252,15 @@ These options are available with all commands:
 
 ```bash
 npm ci
+npm run check     # lint, type-check, build and tests: run before opening a PR
 npm test          # builds, then runs vitest
-npm run lint      # Biome lint + format check
-npm run lint:fix
+npm run lint:fix  # Biome format and lint fixes
 ```
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/)
+(`feat:`, `fix:`, `docs:` and so on); they decide the next version. Rules for
+contributors and coding agents are in [AGENTS.md](AGENTS.md), and the repository
+map is in [docs/README.md](docs/README.md).
 
 Each command lives in `src/commands/<name>.ts`, which only declares its options;
 the code that does the work is imported inside the action, so a command's

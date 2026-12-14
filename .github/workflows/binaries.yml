@@ -1,20 +1,25 @@
 name: Binaries
 
 # Builds the standalone `dummie` binaries with Bun, installs each one with the
-# install script on its own OS and runs it. On a `v*` tag it also publishes them
-# as a GitHub Release. Pull requests get the same build and checks, without the release.
+# install script on its own OS and runs it. When release.yml calls it with a tag,
+# it also attaches them to that (draft) GitHub Release and publishes it. Pull requests get the same build
+# and checks, without the upload.
 
 on:
-  push:
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag to build and attach the binaries to
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: binaries-${{ github.ref }}
+  group: binaries-${{ inputs.tag || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -36,6 +41,8 @@ jobs:
             targets: darwin-x64 darwin-arm64
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || '' }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -75,6 +82,8 @@ jobs:
           - { target: windows-arm64, runner: windows-11-arm }
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || '' }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -100,18 +109,22 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: inputs.tag
     needs: smoke
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || '' }}
       - name: Check tag matches package.json
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
           version="$(node -p 'require("./package.json").version')"
-          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
-            echo "Tag ${GITHUB_REF_NAME} does not match package.json version ${version}" >&2
+          if [ "$TAG" != "v${version}" ]; then
+            echo "Tag $TAG does not match package.json version ${version}" >&2
             exit 1
           fi
       - uses: actions/download-artifact@v4
@@ -120,13 +133,18 @@ jobs:
           path: dist-release
           merge-multiple: true
       - run: node scripts/checksums.mjs dist-release
-      - name: Publish GitHub Release
+      # release-please creates the release as a draft, so the install scripts
+      # (which read the latest published release) never see it without assets.
+      # It is published only here, once every binary has passed its smoke test.
+      - name: Attach to the GitHub Release and publish it
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
         run: |
           files=(dist-release/*.tar.gz dist-release/*.zip dist-release/SHA256SUMS install.sh install.ps1)
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+            gh release edit "$TAG" --draft=false --latest
           else
-            gh release create "$GITHUB_REF_NAME" "${files[@]}" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+            gh release create "$TAG" "${files[@]}" --title "$TAG" --generate-notes --verify-tag --latest
           fi
