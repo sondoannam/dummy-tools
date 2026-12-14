@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.1.0](https://github.com/sondoannam/dummy-tools/compare/v2.0.0...v2.1.0) (2026-12-14)
+
+
+### Features
+
+* **claude:** continue a conversation from another profile ([cfa29d1](https://github.com/sondoannam/dummy-tools/commit/cfa29d15e2daabf17b2f52c29a313f54704ba8ff))
+* **claude:** continue a conversation from another profile ([be695c0](https://github.com/sondoannam/dummy-tools/commit/be695c0c8f82339ef46ce31095f44939de9fdea8))
+
+
+### Bug Fixes
+
+* **claude:** tighten continue argument parsing and session titles ([a8b20a1](https://github.com/sondoannam/dummy-tools/commit/a8b20a126bb2c35ef509e30371194abed2fa9d47))
+
 ## [2.0.0](https://github.com/sondoannam/dummy-tools/compare/v1.6.0...v2.0.0) (2026-12-14)
 
 
