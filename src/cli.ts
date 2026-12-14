@@ -30,8 +30,8 @@ program
 
 program.hook("preAction", (thisCommand) => {
   const opts = thisCommand.opts();
-  if (opts.debug) process.env.DEBUG = "true";
-  if (opts.quiet) process.env.QUIET = "true";
+  if (opts.debug) process.env.DUMMIE_DEBUG = "true";
+  if (opts.quiet) process.env.DUMMIE_QUIET = "true";
 });
 
 registerCommands(program);

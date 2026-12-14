@@ -9,12 +9,14 @@ import { makeTree } from "./helpers";
 const cli = path.join(__dirname, "..", "dist", "cli.js");
 // A config file on the machine running the tests must not change the results
 const noConfig = path.join(os.tmpdir(), "dummie-no-config.json");
+// --debug and --quiet set these; one left in the shell would change every run
+const plainOutput = { DUMMIE_DEBUG: "", DUMMIE_QUIET: "" };
 const run = (args: string[], input?: string) =>
   spawnSync(process.execPath, [cli, ...args], {
     encoding: "utf8",
     input,
     timeout: 15000,
-    env: { ...process.env, DUMMIE_CONFIG: noConfig },
+    env: { ...process.env, ...plainOutput, DUMMIE_CONFIG: noConfig },
   });
 const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8"));
 
@@ -93,6 +95,7 @@ describe("dummie claude (built)", () => {
       timeout: 15000,
       env: {
         ...process.env,
+        ...plainOutput,
         HOME: home,
         USERPROFILE: home,
         CLAUDE_CONFIG_DIR: "",
@@ -182,6 +185,8 @@ describe("dummie claude (built)", () => {
         cwd: work,
         env: {
           ...process.env,
+          ...plainOutput,
+          ...plainOutput,
           HOME: home,
           USERPROFILE: home,
           CLAUDE_CONFIG_DIR: "",
@@ -253,7 +258,7 @@ describe("strucview flags and config (built)", () => {
     return spawnSync(process.execPath, [cli, ...args], {
       encoding: "utf8",
       timeout: 15000,
-      env: { ...process.env, DUMMIE_CONFIG: file },
+      env: { ...process.env, ...plainOutput, DUMMIE_CONFIG: file },
     });
   };
 
