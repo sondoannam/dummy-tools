@@ -1,0 +1,13 @@
+# Decisions
+
+Each file records one accepted decision: the context, the choice and what it
+costs. Add a new file from [`../templates/decision.md`](../templates/decision.md)
+with the next number. To change a decision, add a new record that supersedes the
+old one and mark the old one `Superseded by NNNN`; do not rewrite history.
+
+| #                                                     | Decision                                               | Status   |
+| ----------------------------------------------------- | ------------------------------------------------------ | -------- |
+| [0001](0001-lazy-loaded-commands.md)                  | Command modules load their work code lazily            | Accepted |
+| [0002](0002-claude-profiles-never-touch-logins.md)    | Claude profiles never read or copy login data          | Accepted |
+| [0003](0003-standalone-binaries-with-bun.md)          | Standalone binaries are built with Bun                 | Accepted |
+| [0004](0004-release-please-and-trusted-publishing.md) | Releases via release-please and npm trusted publishing | Accepted |
