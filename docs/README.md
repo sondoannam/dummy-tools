@@ -30,11 +30,11 @@ read that rather than a summary of it.
 
 ## CI workflows
 
-| Workflow       | Runs on                                        | Does                                                                                                  |
-| -------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `ci.yml`       | push to `main`, pull requests                  | lint, type-check, commit messages, tests on Linux/macOS/Windows × Node 22/24, Node 20 smoke run       |
-| `binaries.yml` | pull requests, manual, called by `release.yml` | builds six binaries, installs and runs each on its own OS, uploads them to a release when given a tag |
-| `release.yml`  | push to `main`                                 | release-please keeps a release PR open; merging it tags, publishes to npm and attaches binaries       |
+| Workflow       | Runs on                                                                                       | Does                                                                                                                             |
+| -------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `ci.yml`       | push to `main`, pull requests                                                                 | lint, type-check, commit messages, tests (Linux on Node 22 and 24, Windows and macOS on 24), Node 20 smoke run, one Linux binary |
+| `binaries.yml` | pull requests that touch the binary build or install scripts, manual, called by `release.yml` | builds six binaries, installs and runs each on its own OS, uploads them to a release when given a tag                            |
+| `release.yml`  | push to `main`                                                                                | release-please keeps a release PR open; merging it tags, publishes to npm and attaches binaries                                  |
 
 ## Not available here
 
