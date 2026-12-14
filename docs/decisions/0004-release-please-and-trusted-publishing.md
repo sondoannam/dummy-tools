@@ -19,8 +19,10 @@ by hand, which did not happen for 2.0.0.
   CI checks them on every pull request.
 - `release.yml` runs release-please on every push to `main`. It keeps one open
   release PR that bumps `package.json` and writes `CHANGELOG.md`.
-- Merging the release PR creates the `vX.Y.Z` tag and GitHub Release, then the
-  same workflow builds and attaches the binaries and publishes to npm.
+- Merging the release PR creates the `vX.Y.Z` tag and a draft GitHub Release,
+  then the same workflow builds, smoke-tests and attaches the binaries, publishes
+  the release, and publishes to npm. The draft keeps the install scripts on the
+  previous release until the binaries are there.
 - npm publishing uses trusted publishing (OIDC) with provenance. The `NPM_TOKEN`
   secret is only a fallback.
 

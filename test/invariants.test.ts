@@ -32,7 +32,13 @@ function eagerImportViolations(fileName: string, source: string): string[] {
 }
 
 function isTypeOnly(stmt: ts.ImportDeclaration | ts.ExportDeclaration): boolean {
-  if (ts.isExportDeclaration(stmt)) return stmt.isTypeOnly;
+  if (ts.isExportDeclaration(stmt)) {
+    if (stmt.isTypeOnly) return true;
+    const clause = stmt.exportClause;
+    // `export * from "x"` and `export * as ns from "x"` load the module
+    if (!clause || !ts.isNamedExports(clause)) return false;
+    return clause.elements.length > 0 && clause.elements.every((e) => e.isTypeOnly);
+  }
   const clause = stmt.importClause;
   if (!clause) return false; // side-effect import: `import "x"`
   if (clause.isTypeOnly) return true;
@@ -40,6 +46,49 @@ function isTypeOnly(stmt: ts.ImportDeclaration | ts.ExportDeclaration): boolean 
   const bindings = clause.namedBindings;
   if (!bindings || ts.isNamespaceImport(bindings)) return false;
   return bindings.elements.length > 0 && bindings.elements.every((e) => e.isTypeOnly);
+}
+
+/**
+ * Decision 0002: every mention of `.credentials.json` in code must sit inside
+ * an `existsSync(...)` call, possibly through path helpers such as `path.join`.
+ * Comments are not code and are ignored.
+ */
+function credentialUses(fileName: string, source: string): string[] {
+  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.ES2022, true);
+  const problems: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isStringLiteralLike(node) && node.text.includes(".credentials.json")) {
+      if (!insideExistsCheck(node)) {
+        const { line } = sf.getLineAndCharacterOfPosition(node.getStart());
+        problems.push(
+          `${fileName}:${line + 1} uses .credentials.json for more than an existence check ` +
+            "(docs/decisions/0002-claude-profiles-never-touch-logins.md).",
+        );
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return problems;
+}
+
+/** Walks up through path helpers to the first other call, which must be existsSync. */
+function insideExistsCheck(node: ts.Node): boolean {
+  for (let cur = node.parent; cur; cur = cur.parent) {
+    if (!ts.isCallExpression(cur)) continue;
+    const name = calleeName(cur);
+    if (name === "existsSync") return true;
+    if (name === "join" || name === "resolve") continue;
+    return false;
+  }
+  return false;
+}
+
+function calleeName(call: ts.CallExpression): string | undefined {
+  const callee = call.expression;
+  if (ts.isIdentifier(callee)) return callee.text;
+  if (ts.isPropertyAccessExpression(callee)) return callee.name.text;
+  return undefined;
 }
 
 function sourceFiles(dir: string): string[] {
@@ -69,6 +118,8 @@ describe("decision 0001: lazy-loaded commands", () => {
       'import * as ops from "../claude/ops";',
       'import "../claude/ops";',
       'export { capture } from "../claude/ops";',
+      'export { type Profile, capture } from "../claude/ops";',
+      'export * from "../claude/ops";',
     ];
     for (const line of bad) {
       expect(eagerImportViolations("x.ts", line), line).toHaveLength(1);
@@ -80,6 +131,7 @@ describe("decision 0001: lazy-loaded commands", () => {
       'import { getVersion } from "../version";',
       'import { registerInfo } from "./info";',
       'export type { Command } from "commander";',
+      'export { type Command } from "commander";',
       'async function run() { const m = await import("../strucview"); return m; }',
     ];
     for (const line of good) {
@@ -102,25 +154,26 @@ describe("decision 0002: profiles never touch logins", () => {
   });
 
   it("source code only checks that .credentials.json exists", () => {
-    const problems: string[] = [];
-    for (const file of sourceFiles(path.join(root, "src"))) {
-      const lines = fs.readFileSync(file, "utf8").split("\n");
-      lines.forEach((text, i) => {
-        if (
-          !text.includes(".credentials.json") ||
-          text.trim().startsWith("//") ||
-          text.trim().startsWith("*")
-        )
-          return;
-        if (!/\bexistsSync\(/.test(text)) {
-          problems.push(
-            `${path.relative(root, file)}:${i + 1} uses .credentials.json for more than an existence check ` +
-              "(docs/decisions/0002-claude-profiles-never-touch-logins.md).",
-          );
-        }
-      });
-    }
+    const problems = sourceFiles(path.join(root, "src")).flatMap((file) =>
+      credentialUses(path.relative(root, file), fs.readFileSync(file, "utf8")),
+    );
     expect(problems, problems.join("\n")).toEqual([]);
+  });
+
+  it("the check rejects reads and accepts existence checks across lines", () => {
+    const allowed = [
+      'if (fs.existsSync(path.join(dir, ".credentials.json"))) return true;',
+      'const signedIn = fs.existsSync(\n  path.join(\n    dir,\n    ".credentials.json",\n  ),\n);',
+      "// a comment about .credentials.json",
+    ];
+    for (const src of allowed) expect(credentialUses("x.ts", src), src).toEqual([]);
+    const forbidden = [
+      'fs.readFileSync(path.join(dir, ".credentials.json"), "utf8");',
+      'if (fs.existsSync(path.join(d, ".credentials.json"))) return !!fs.readFileSync(path.join(d, ".credentials.json"), "utf8");',
+      'fs.copyFileSync(path.join(a, ".credentials.json"), b);',
+      'const name = ".credentials.json";',
+    ];
+    for (const src of forbidden) expect(credentialUses("x.ts", src), src).not.toEqual([]);
   });
 });
 

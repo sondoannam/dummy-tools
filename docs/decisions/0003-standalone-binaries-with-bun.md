@@ -20,7 +20,10 @@ Linux, macOS and Windows, on x64 and arm64.
   The compiled program cannot read `package.json` at run time.
 - `install.sh` and `install.ps1` download from the GitHub Release, check
   `SHA256SUMS` and refuse a mismatch.
-- CI installs and runs every binary on its own OS before a release.
+- CI installs and runs every binary on its own OS. release-please creates each
+  GitHub Release as a draft; it is published, and becomes the "latest" release
+  the install scripts read, only after every binary passes and is attached. A
+  failed build leaves the previous release as latest.
 
 ## Alternatives Considered
 

@@ -70,7 +70,7 @@ function main(argv) {
   if (bad.length) {
     console.error(
       "\nCommit messages decide the next release (see AGENTS.md and docs/decisions/0004-release-please-and-trusted-publishing.md).\n" +
-        "Reword them with `git rebase -i`, or squash-merge with a conventional title.",
+        "Reword them with `git rebase -i` and push the branch again.",
     );
     return 1;
   }

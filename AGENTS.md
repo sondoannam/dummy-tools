@@ -35,7 +35,7 @@ npm run check        # lint + type-check + build + tests: run before calling wor
 npm test             # builds dist/, then runs vitest
 npm run lint:fix     # Biome format and lint fixes
 node scripts/build-binaries.mjs                         # standalone binary for this machine (needs Bun)
-node scripts/smoke-binary.mjs release/dummie-linux-x64  # run a built binary through real commands
+node scripts/smoke-binary.mjs release/dummie-linux-x64  # on Linux x64; use the file the build printed
 ```
 
 `npm test` runs against the built `dist/cli.js`, so a stale build is never tested.

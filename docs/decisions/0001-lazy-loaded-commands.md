@@ -19,7 +19,8 @@ may statically import only:
 
 - `import type` (erased at build time),
 - Node built-ins (`node:*`),
-- `../version`.
+- `../version`,
+- sibling command modules (`./info` and so on), so `index.ts` can register them.
 
 The code that does the work is loaded with `await import()` inside the command's
 action, so a command's dependencies load only when that command runs.

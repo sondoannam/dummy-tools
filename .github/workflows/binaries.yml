@@ -2,7 +2,7 @@ name: Binaries
 
 # Builds the standalone `dummie` binaries with Bun, installs each one with the
 # install script on its own OS and runs it. When release.yml calls it with a tag,
-# it also attaches them to that GitHub Release. Pull requests get the same build
+# it also attaches them to that (draft) GitHub Release and publishes it. Pull requests get the same build
 # and checks, without the upload.
 
 on:
@@ -133,7 +133,10 @@ jobs:
           path: dist-release
           merge-multiple: true
       - run: node scripts/checksums.mjs dist-release
-      - name: Attach to the GitHub Release
+      # release-please creates the release as a draft, so the install scripts
+      # (which read the latest published release) never see it without assets.
+      # It is published only here, once every binary has passed its smoke test.
+      - name: Attach to the GitHub Release and publish it
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
@@ -141,6 +144,7 @@ jobs:
           files=(dist-release/*.tar.gz dist-release/*.zip dist-release/SHA256SUMS install.sh install.ps1)
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${files[@]}" --clobber
+            gh release edit "$TAG" --draft=false --latest
           else
-            gh release create "$TAG" "${files[@]}" --title "$TAG" --generate-notes --verify-tag
+            gh release create "$TAG" "${files[@]}" --title "$TAG" --generate-notes --verify-tag --latest
           fi

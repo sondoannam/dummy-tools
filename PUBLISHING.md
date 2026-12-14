@@ -12,9 +12,10 @@ Nobody bumps versions, writes the changelog or pushes tags by hand.
    `chore(main): release X.Y.Z` that bumps `package.json`, `package-lock.json`,
    `.release-please-manifest.json` and `CHANGELOG.md`.
 3. Merging that pull request runs the workflow again. This time release-please
-   tags `vX.Y.Z` and creates the GitHub Release, and the same run then:
-   - builds the six binaries, installs and runs each on its own OS, and attaches
-     them with `SHA256SUMS` and the install scripts to the release;
+   tags `vX.Y.Z` and creates the GitHub Release as a draft, and the same run then:
+   - builds the six binaries, installs and runs each on its own OS, attaches
+     them with `SHA256SUMS` and the install scripts, and publishes the release.
+     Until then the install scripts keep serving the previous release;
    - checks the tag matches `package.json`, runs the tests and publishes to npm
      with provenance.
 
@@ -62,7 +63,8 @@ npm pack          # inspect the tarball that would be published
 - **403 or 404 on publish**: with trusted publishing, check that the user,
   repository and workflow file name on npmjs.com match exactly (`release.yml`).
   With a token, check that `NPM_TOKEN` is a granular token that has not expired.
-- **A release was created but npm or binaries failed**: fix the cause, then re-run
-  the failed jobs of that `Release` run from the Actions tab. Re-running the whole
+- **A release was created but npm or binaries failed**: the GitHub Release stays a
+  draft if the binaries failed. Fix the cause, then re-run the failed jobs of that
+  `Release` run from the Actions tab. Re-running the whole
   workflow does nothing, because release-please only reports a release on the run
   that created it.
