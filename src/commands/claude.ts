@@ -36,7 +36,8 @@ Typical first run:
   dummie claude capture          # copy your current ~/.claude setup into the store
   dummie claude add alt          # new profile in ~/.claude-alt with the same setup
   dummie claude run alt          # start Claude Code there, then /login once
-When one account hits its limit, quit and run \`dummie claude run <other>\`.`,
+When one account hits its limit, quit and run \`dummie claude continue <other>\`
+to carry on with the newest conversation in this folder (Claude Code copies it).`,
     );
 
   claude
@@ -131,29 +132,116 @@ When one account hits its limit, quit and run \`dummie claude run <other>\`.`,
     .allowUnknownOption()
     .action(
       action(async (name: string, args: string[]) => {
-        const { getProfile, loadProfiles, profileEnv, storeHome } = await import("../claude/store");
-        const { findExecutable, spawnArgs } = await import("../claude/cli");
-        const { spawn } = await import("node:child_process");
+        const { getProfile, loadProfiles, storeHome } = await import("../claude/store");
         const profile = getProfile(loadProfiles(storeHome()), name);
-        const bin = findExecutable("claude");
-        if (!bin) throw new Error("The claude CLI was not found on PATH");
         // `dummie claude run alt -- --resume`: the separator is not for claude
-        const spec = spawnArgs(bin, args[0] === "--" ? args.slice(1) : args);
-        const child = spawn(spec.command, spec.args, {
-          env: profileEnv(profile),
-          shell: spec.shell,
-          stdio: "inherit",
-        });
-        // Ctrl+C belongs to Claude Code while it runs
-        process.on("SIGINT", () => {});
-        child.on("exit", (code, signal) => {
-          if (signal) {
-            // Drop the no-op handler so the same signal ends this process too
-            process.removeAllListeners("SIGINT");
-            process.kill(process.pid, signal);
-          } else process.exit(code ?? 0);
-        });
+        await launch(profile, args[0] === "--" ? args.slice(1) : args);
       }),
+    );
+
+  claude
+    .command("sessions")
+    .description("list saved conversations of every profile for this directory")
+    .option("-p, --profile <name>", "only this profile")
+    .option("-a, --all", "every directory, not only the current one")
+    .option("-n, --limit <n>", "show at most n", "20")
+    .option("--json", "print JSON")
+    .action(
+      action(
+        async (options: { profile?: string; all?: boolean; limit: string; json?: boolean }) => {
+          const { loadProfiles, storeHome } = await import("../claude/store");
+          const { listSessions, ago } = await import("../claude/sessions");
+          const data = loadProfiles(storeHome());
+          const names = options.profile ? [options.profile] : Object.keys(data.profiles);
+          const limit = Number.parseInt(options.limit, 10);
+          if (!Number.isInteger(limit) || limit < 1)
+            throw new Error("--limit takes a whole number");
+          const list = listSessions(data, names, options.all ? {} : { cwd: process.cwd() }).slice(
+            0,
+            limit,
+          );
+          if (options.json) {
+            console.log(JSON.stringify(list, null, 2));
+            return;
+          }
+          if (list.length === 0) {
+            console.log(
+              options.all
+                ? "No saved conversations."
+                : "No saved conversations for this directory (try --all).",
+            );
+            return;
+          }
+          for (const s of list) {
+            const where = options.all && s.cwd ? `  ${s.cwd}` : "";
+            const branch = s.branch ? `  [${s.branch}]` : "";
+            const open = s.open ? "  (open)" : "";
+            console.log(
+              `${s.profile}  ${s.id.slice(0, 8)}  ${ago(s.updated)}${branch}${open}${where}`,
+            );
+            console.log(`    ${s.title}`);
+          }
+          console.log("Continue one in another profile: dummie claude continue <profile> [id]");
+        },
+      ),
+    );
+
+  claude
+    .command("continue")
+    .description("continue a conversation from another profile (Claude Code copies it)")
+    .argument("<profile>", "profile to continue in")
+    .argument("[session]", "conversation id or its first characters (default: newest here)")
+    .argument("[args...]", "arguments for claude, after --")
+    .option("-f, --from <profile>", "take it from this profile (default: any other)")
+    .option("--dry-run", "only print what would run")
+    .action(
+      action(
+        async (
+          target: string,
+          session: string | undefined,
+          rest: string[],
+          options: { from?: string; dryRun?: boolean },
+        ) => {
+          const { getProfile, loadProfiles, storeHome } = await import("../claude/store");
+          const { planContinue, ago } = await import("../claude/sessions");
+          // Everything after `--` is for claude, even when it looks like a session id
+          const argv = process.argv;
+          const sep = argv.indexOf("--");
+          const extra = sep >= 0 ? argv.slice(sep + 1) : rest;
+          const id =
+            session !== undefined && (sep < 0 || argv.slice(0, sep).includes(session))
+              ? session
+              : undefined;
+          const data = loadProfiles(storeHome());
+          const plan = planContinue(data, target, {
+            from: options.from,
+            session: id,
+            cwd: process.cwd(),
+            extra,
+          });
+          const s = plan.session;
+          console.error(
+            `Continuing "${s.title}" (${s.id.slice(0, 8)}, ${ago(s.updated)}) from ${s.profile} in ${target}.`,
+          );
+          console.error(
+            `The original stays as it is in ${s.profile}; ${target} gets its own copy.`,
+          );
+          if (s.open) {
+            console.error(
+              `It is still open in ${s.profile}: the copy has what was saved up to now.`,
+            );
+          }
+          console.error(
+            `The first reply sends the whole conversation again on ${target}'s usage, and Claude's earlier reasoning from the other account is not carried over.`,
+          );
+          if (plan.cwd !== process.cwd()) console.error(`Starting in ${plan.cwd}.`);
+          if (options.dryRun) {
+            console.log(`claude ${plan.args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(" ")}`);
+            return;
+          }
+          await launch(getProfile(data, target), plan.args, plan.cwd);
+        },
+      ),
     );
 
   claude
@@ -184,6 +272,35 @@ When one account hits its limit, quit and run \`dummie claude run <other>\`.`,
         console.log(`Backed up the store to ${ops.backupStore(ctx, options.out)}`);
       }),
     );
+}
+
+/** Start the real claude with a profile; this process exits with claude's exit code. */
+async function launch(
+  profile: import("../claude/store").Profile,
+  args: string[],
+  cwd?: string,
+): Promise<void> {
+  const { profileEnv } = await import("../claude/store");
+  const { findExecutable, spawnArgs } = await import("../claude/cli");
+  const { spawn } = await import("node:child_process");
+  const bin = findExecutable("claude");
+  if (!bin) throw new Error("The claude CLI was not found on PATH");
+  const spec = spawnArgs(bin, args);
+  const child = spawn(spec.command, spec.args, {
+    cwd,
+    env: profileEnv(profile),
+    shell: spec.shell,
+    stdio: "inherit",
+  });
+  // Ctrl+C belongs to Claude Code while it runs
+  process.on("SIGINT", () => {});
+  child.on("exit", (code, signal) => {
+    if (signal) {
+      // Drop the no-op handler so the same signal ends this process too
+      process.removeAllListeners("SIGINT");
+      process.kill(process.pid, signal);
+    } else process.exit(code ?? 0);
+  });
 }
 
 interface ReportInput {

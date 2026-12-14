@@ -177,6 +177,68 @@ describe("decision 0002: profiles never touch logins", () => {
   });
 });
 
+/**
+ * Decision 0005: the session module only reads transcripts. It may not call a
+ * file system function that writes, moves or deletes, and may open files only
+ * for reading.
+ */
+const WRITING_CALLS =
+  /^(write|writev|writeFile|appendFile|copyFile|cp|rename|unlink|rm|rmdir|mkdir|mkdtemp|symlink|link|truncate|ftruncate|utimes|futimes|lutimes|chmod|lchmod|chown|lchown|createWriteStream)(Sync)?$/;
+
+function sessionWrites(fileName: string, source: string): string[] {
+  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.ES2022, true);
+  const problems: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node)) {
+      const name = calleeName(node);
+      const { line } = sf.getLineAndCharacterOfPosition(node.getStart());
+      const where = `${fileName}:${line + 1}`;
+      if (name && WRITING_CALLS.test(name)) {
+        problems.push(`${where} calls ${name} (docs/decisions/0005-continue-sessions-by-fork.md).`);
+      }
+      if (name === "openSync" || name === "open") {
+        const flag = node.arguments[1];
+        if (!flag || !ts.isStringLiteralLike(flag) || flag.text !== "r") {
+          problems.push(`${where} opens a file without the "r" flag (decision 0005).`);
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return problems;
+}
+
+describe("decision 0005: continuing a conversation never writes a transcript", () => {
+  it("the session module only reads", () => {
+    const file = path.join(root, "src", "claude", "sessions.ts");
+    const problems = sessionWrites("src/claude/sessions.ts", fs.readFileSync(file, "utf8"));
+    expect(problems, problems.join("\n")).toEqual([]);
+  });
+
+  it("the check rejects writes and accepts reads", () => {
+    for (const src of [
+      'fs.writeFileSync(f, "x");',
+      "fs.copyFileSync(a, b);",
+      "fs.renameSync(a, b);",
+      'fs.openSync(f, "a");',
+      "fs.openSync(f);",
+      "await fs.promises.appendFile(f, x);",
+      "fs.rmSync(d, { recursive: true });",
+    ]) {
+      expect(sessionWrites("x.ts", src), src).not.toEqual([]);
+    }
+    for (const src of [
+      'fs.readFileSync(f, "utf8");',
+      'fs.openSync(f, "r");',
+      "fs.readdirSync(d);",
+      "fs.statSync(f);",
+    ]) {
+      expect(sessionWrites("x.ts", src), src).toEqual([]);
+    }
+  });
+});
+
 describe("decision 0004: conventional commit messages", () => {
   it("accepts conventional headers and rejects others with a reason", async () => {
     // @ts-expect-error plain ESM script without types

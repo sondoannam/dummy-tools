@@ -25,6 +25,7 @@ src/
     store.ts         where profiles live; what is shared and what never is
     ops.ts           capture, add, switch, status, sync, remove
     cli.ts           find and run the real `claude` binary with a profile
+    sessions.ts      list saved conversations; plan `continue` (read only)
     fsutil.ts        atomic JSON writes, links and junctions
 scripts/             binary build, packaging, checksums, smoke, commit check
 test/                vitest suites; run against the built dist/cli.js
@@ -39,6 +40,9 @@ install.sh, install.ps1   standalone installers that verify SHA256SUMS
 - **Profiles share settings, never logins.** `src/claude/store.ts` lists exactly
   what is linked or copied between profiles. Login files are not on any list and
   are never opened. See [decision 0002](decisions/0002-claude-profiles-never-touch-logins.md).
+- **Conversations are read, never written.** `src/claude/sessions.ts` reads the
+  start of transcripts to list them; Claude Code itself copies one into another
+  profile with `--fork-session`. See [decision 0005](decisions/0005-continue-sessions-by-fork.md).
 - **One version source.** `package.json` holds the version; tsup and Bun inject
   it as `__DUMMIE_VERSION__`. See [decision 0003](decisions/0003-standalone-binaries-with-bun.md).
 - **Releases are automated.** Commit messages decide the next version; see

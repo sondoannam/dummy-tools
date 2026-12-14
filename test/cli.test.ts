@@ -147,6 +147,72 @@ describe("dummie claude (built)", () => {
     expect(main.stdout).toContain("CFG=[]");
   });
 
+  it("lists conversations here and continues one from another profile as a copy", () => {
+    const home = fs.realpathSync(makeTree([".claude/", "work/proj/"]));
+    const work = path.join(home, "work", "proj");
+    const id = "3f2a1b9c-0000-4000-8000-000000000000";
+    const folder = path.join(home, ".claude", "projects", work.replace(/[^A-Za-z0-9]/g, "-"));
+    fs.mkdirSync(folder, { recursive: true });
+    const transcript = path.join(folder, `${id}.jsonl`);
+    const entry = {
+      type: "user",
+      sessionId: id,
+      cwd: work,
+      message: { role: "user", content: "Fix the flaky upload test" },
+    };
+    const reply = { type: "assistant", sessionId: id, message: { content: "ok ".repeat(80) } };
+    fs.writeFileSync(transcript, `${JSON.stringify(entry)}\n${JSON.stringify(reply)}\n`);
+    const before = fs.readFileSync(transcript, "utf8");
+
+    const isWin = process.platform === "win32";
+    const fake = path.join(home, isWin ? "fake-claude.cmd" : "fake-claude");
+    fs.writeFileSync(
+      fake,
+      isWin
+        ? "@echo off\r\necho CFG=[%CLAUDE_CONFIG_DIR%] DIR=[%CD%] ARGS=%*\r\n"
+        : '#!/bin/sh\necho "CFG=[$CLAUDE_CONFIG_DIR] DIR=[$(pwd)] ARGS=$*"\n',
+    );
+    fs.chmodSync(fake, 0o755);
+    expect(runIn(home, ["claude", "add", "alt", "--no-apply"]).status).toBe(0);
+
+    const inWork = (args: string[]) =>
+      spawnSync(process.execPath, [cli, ...args], {
+        encoding: "utf8",
+        timeout: 15000,
+        cwd: work,
+        env: {
+          ...process.env,
+          HOME: home,
+          USERPROFILE: home,
+          CLAUDE_CONFIG_DIR: "",
+          DUMMIE_CLAUDE_HOME: path.join(home, ".dummie", "claude"),
+          DUMMIE_CLAUDE_BIN: fake,
+          DUMMIE_CONFIG: noConfig,
+        },
+      });
+
+    let res = inWork(["claude", "sessions"]);
+    expect(res.status).toBe(0);
+    expect(res.stdout).toMatch(/main\s+3f2a1b9c\s+/);
+    expect(res.stdout).toContain("Fix the flaky upload test");
+
+    res = inWork(["claude", "continue", "alt", "--", "--model", "opus"]);
+    expect(res.status).toBe(0);
+    expect(res.stderr).toContain('Continuing "Fix the flaky upload test" (3f2a1b9c');
+    expect(res.stdout).toContain(`CFG=[${path.join(home, ".claude-alt")}]`);
+    expect(res.stdout).toContain(`ARGS=--resume ${transcript} --fork-session --model opus`);
+
+    res = inWork(["claude", "continue", "alt", "3f2a", "--from", "main", "--dry-run"]);
+    expect(res.status).toBe(0);
+    expect(res.stdout.trim()).toBe(`claude --resume ${transcript} --fork-session`);
+
+    res = inWork(["claude", "continue", "main"]);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("No saved conversation for");
+
+    expect(fs.readFileSync(transcript, "utf8")).toBe(before);
+  });
+
   it("fails clearly for an unknown profile", () => {
     const home = makeTree([".claude/"]);
     const res = runIn(home, ["claude", "env", "nope"]);
