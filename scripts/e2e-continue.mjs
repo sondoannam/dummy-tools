@@ -20,7 +20,9 @@ const cli = path.join(root, "dist", "cli.js");
 const which = spawnSync(process.platform === "win32" ? "where" : "which", ["claude"], {
   encoding: "utf8",
 });
-const claude = process.argv[2] ?? which.stdout?.split(/\r?\n/)[0]?.trim();
+const found = process.argv[2] ?? which.stdout?.split(/\r?\n/)[0]?.trim();
+// Absolute, because dummie looks it up from the throwaway work folder
+const claude = found ? path.resolve(found) : undefined;
 if (!claude || !fs.existsSync(claude)) {
   console.error("No claude CLI found: pass its path, or install Claude Code.");
   process.exit(2);

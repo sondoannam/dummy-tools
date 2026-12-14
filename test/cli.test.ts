@@ -206,6 +206,18 @@ describe("dummie claude (built)", () => {
     expect(res.status).toBe(0);
     expect(res.stdout.trim()).toBe(`claude --resume ${transcript} --fork-session`);
 
+    // A prompt after -- that matches the target's name is still a prompt
+    res = inWork(["claude", "continue", "alt", "--dry-run", "--", "alt"]);
+    expect(res.status).toBe(0);
+    expect(res.stdout.trim()).toBe(`claude --resume ${transcript} --fork-session alt`);
+
+    res = inWork(["claude", "continue", "alt", "3f2a", "-f", "main", "--dry-run", "--", "3f2a"]);
+    expect(res.stdout.trim()).toBe(`claude --resume ${transcript} --fork-session 3f2a`);
+
+    res = inWork(["claude", "sessions", "--limit", "3abc"]);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("--limit takes a whole number");
+
     res = inWork(["claude", "continue", "main"]);
     expect(res.status).toBe(1);
     expect(res.stderr).toContain("No saved conversation for");

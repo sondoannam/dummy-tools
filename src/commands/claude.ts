@@ -153,9 +153,10 @@ to carry on with the newest conversation in this folder (Claude Code copies it).
           const { listSessions, ago } = await import("../claude/sessions");
           const data = loadProfiles(storeHome());
           const names = options.profile ? [options.profile] : Object.keys(data.profiles);
-          const limit = Number.parseInt(options.limit, 10);
-          if (!Number.isInteger(limit) || limit < 1)
-            throw new Error("--limit takes a whole number");
+          if (!/^\d+$/.test(options.limit) || Number(options.limit) < 1) {
+            throw new Error("--limit takes a whole number of 1 or more");
+          }
+          const limit = Number(options.limit);
           const list = listSessions(data, names, options.all ? {} : { cwd: process.cwd() }).slice(
             0,
             limit,
@@ -204,14 +205,12 @@ to carry on with the newest conversation in this folder (Claude Code copies it).
         ) => {
           const { getProfile, loadProfiles, storeHome } = await import("../claude/store");
           const { planContinue, ago } = await import("../claude/sessions");
-          // Everything after `--` is for claude, even when it looks like a session id
+          // Everything after `--` is for claude, even when it looks like a session id:
+          // the id is the second operand before the separator, if there is one
           const argv = process.argv;
           const sep = argv.indexOf("--");
           const extra = sep >= 0 ? argv.slice(sep + 1) : rest;
-          const id =
-            session !== undefined && (sep < 0 || argv.slice(0, sep).includes(session))
-              ? session
-              : undefined;
+          const id = sep >= 0 ? operandsBefore(argv.slice(0, sep))[1] : session;
           const data = loadProfiles(storeHome());
           const plan = planContinue(data, target, {
             from: options.from,
@@ -272,6 +271,18 @@ to carry on with the newest conversation in this folder (Claude Code copies it).
         console.log(`Backed up the store to ${ops.backupStore(ctx, options.out)}`);
       }),
     );
+}
+
+/** Operands of `claude continue` in argv before `--`: options and their values left out. */
+function operandsBefore(argv: string[]): string[] {
+  const start = argv.indexOf("continue");
+  const out: string[] = [];
+  for (let i = start + 1; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "-f" || arg === "--from") i++;
+    else if (!arg.startsWith("-")) out.push(arg);
+  }
+  return out;
 }
 
 /** Start the real claude with a profile; this process exits with claude's exit code. */

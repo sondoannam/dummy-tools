@@ -70,8 +70,9 @@ function cwdVariants(cwd: string): string[] {
   return out;
 }
 
-const COMMAND_MARKUP =
-  /<(local-command-caveat|command-name|command-message|command-args|local-command-stdout)>[\s\S]*?<\/\1>/gi;
+/** Markup Claude Code adds to user entries itself: slash commands, their output, injected context. */
+const INJECTED_MARKUP =
+  /<(local-command-caveat|command-name|command-message|command-args|local-command-stdout|local-command-stderr|bash-input|bash-stdout|bash-stderr|system-reminder|user-prompt-submit-hook)>[\s\S]*?<\/\1>/gi;
 
 /** The text a person typed in a user entry, or "" for tool results and meta entries. */
 function typedText(entry: Record<string, unknown>): string {
@@ -86,10 +87,8 @@ function typedText(entry: Record<string, unknown>): string {
       .map((b) => String((b as { text?: unknown }).text ?? ""))
       .join(" ");
   }
-  text = text.replace(COMMAND_MARKUP, "").trim();
-  // Text that is only markup (system reminders and the like) was not typed
-  if (/^<[\w-]+>[\s\S]*<\/[\w-]+>$/.test(text)) return "";
-  return text;
+  // What is left after Claude Code's own markup was typed, tags and all
+  return text.replace(INJECTED_MARKUP, "").trim();
 }
 
 function oneLine(text: string, max = 72): string {

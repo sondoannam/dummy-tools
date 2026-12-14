@@ -92,6 +92,17 @@ describe("readHead", () => {
     });
   });
 
+  it("keeps typed text in tags but drops markup Claude Code adds", () => {
+    const file = path.join(root, "tags.jsonl");
+    const user = (content: string) =>
+      JSON.stringify({ type: "user", sessionId: "s", message: { content } });
+    fs.writeFileSync(
+      file,
+      `${user("<system-reminder>context</system-reminder>")}\n${user("<task>Fix the upload test</task>")}\n`,
+    );
+    expect(readHead(file).title).toBe("<task>Fix the upload test</task>");
+  });
+
   it("ignores lines that are not JSON", () => {
     const file = path.join(root, "x.jsonl");
     fs.writeFileSync(
