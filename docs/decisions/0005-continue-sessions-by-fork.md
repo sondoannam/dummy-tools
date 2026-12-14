@@ -22,6 +22,11 @@ Three ways exist to make a conversation reachable from another profile:
   claude-swap does by default.
 - Copy transcripts between profiles.
 
+Checked against Claude Code 2.1.346 with no login (`scripts/e2e-continue.mjs`):
+`claude --resume <file>` run with another profile appends to the original file
+in the source profile, while `--resume <file> --fork-session` writes a copy with
+a new id into the profile it runs in and leaves the original byte-for-byte.
+
 Claude Code's documentation warns that two processes resuming the same
 conversation write to one transcript and can lose messages, and that the
 transcript format is internal and changes between versions.
@@ -33,6 +38,8 @@ transcript format is internal and changes between versions.
 - `src/claude/sessions.ts` only reads: it lists transcripts by reading the start
   of each file for its id, folder, branch and first prompt, and never writes,
   copies, moves or deletes one.
+- `--fork-session` is always passed. Without it the second account would write
+  into the first account's transcript.
 - Nothing about conversations is shared or linked between profiles.
 
 ## Alternatives Considered
@@ -64,4 +71,5 @@ Tradeoffs:
 - `test/invariants.test.ts` checks that `src/claude/sessions.ts` calls no file
   system function that writes and opens files only for reading.
   `test/sessions.test.ts` checks that listing and planning leave a transcript
-  byte-for-byte unchanged.
+  byte-for-byte unchanged. `scripts/e2e-continue.mjs` checks the real `claude`
+  CLI where one is installed (CI has none).
