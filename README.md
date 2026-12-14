@@ -187,10 +187,11 @@ dummie claude add alt          # new profile in ~/.claude-alt with the same setu
 dummie claude run alt          # start Claude Code with it; run /login once inside
 ```
 
-When an account hits its limit, quit Claude Code and start it with another profile:
+When an account hits its limit, quit Claude Code and carry on with another profile:
 
 ```bash
-dummie claude run alt -- --continue    # arguments after -- go to claude
+dummie claude continue alt             # newest conversation in this folder, from any other profile
+dummie claude run alt -- --model opus  # or start fresh; arguments after -- go to claude
 ```
 
 | Command                                           | What it does                                                                  |
@@ -200,6 +201,8 @@ dummie claude run alt -- --continue    # arguments after -- go to claude
 | `apply [profiles...] [--dry-run] [--no-plugins]`  | Bring profiles in line with the store (default: all)                          |
 | `status`                                          | List profiles, whether each is signed in, and what differs from the store     |
 | `run <name> [-- args]`                            | Start `claude` with that profile                                              |
+| `sessions [--all] [--profile <name>] [--json]`    | List saved conversations of every profile for this folder (or all folders)    |
+| `continue <name> [id] [--from <p>] [-- args]`     | Continue a conversation from another profile in `<name>`, as a copy           |
 | `env <name> [--shell bash\|zsh\|fish\|pwsh\|cmd]` | Print the command that points the current shell at a profile                  |
 | `backup [--out <dir>]`                            | Copy the store to a folder, without the `backups/` snapshots                  |
 | `remove <name>`                                   | Forget a profile (its directory and login stay on disk)                       |
@@ -225,6 +228,30 @@ How each part is shared:
 What it never does: read, copy or change logins (`.credentials.json`, the macOS Keychain, the
 account keys in `.claude.json`), or switch accounts on its own. `status` only checks that a login
 exists.
+
+#### Continuing a conversation in another profile
+
+Each profile keeps its own conversations (`projects/` and `history.jsonl` are not shared), so
+`claude --resume` in one profile does not see another's. `continue` finds the conversation and runs
+`claude --resume <transcript> --fork-session` with the target profile. Claude Code then copies the
+conversation into that profile under a new id, and the original stays as it was. Two accounts
+never write to one transcript, which Claude Code warns can lose messages.
+
+```bash
+dummie claude sessions                 # conversations for this folder, in every profile
+dummie claude continue alt 3f2a        # that one, by the first characters of its id
+dummie claude continue alt --from main # newest one here from main only
+```
+
+Without an id it takes the newest conversation started in the current folder in any other profile,
+and starts Claude Code in the folder the conversation was recorded in. Two costs to know about:
+
+- The first reply sends the whole conversation again, so it counts against the new account's usage
+  limit, and a long conversation costs more. Claude Code shows the estimate before it resumes.
+- Each personal plan is its own organization, so Claude's earlier reasoning is not carried over.
+  It may redo a step it had already worked out.
+
+`dummie` only reads the start of each transcript to list it; it never copies, moves or edits one.
 
 Every `apply` moves whatever it replaces to `~/.dummie/claude/backups/` first (the 20 newest
 snapshots are kept), and `--dry-run` shows the changes without making them. Close Claude Code

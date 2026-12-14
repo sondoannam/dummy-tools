@@ -26,6 +26,7 @@ read that rather than a summary of it.
 | `node scripts/check-commits.mjs <base> <head>` | Commit messages in a range follow Conventional Commits             |
 | `node scripts/build-binaries.mjs [targets]`    | Bun can compile the standalone binary (needs Bun)                  |
 | `node scripts/smoke-binary.mjs <binary>`       | A compiled binary runs its real commands in a throwaway home       |
+| `node scripts/e2e-continue.mjs [claude]`       | `continue` forks into the target profile with the real `claude`    |
 
 ## CI workflows
 
@@ -37,8 +38,8 @@ read that rather than a summary of it.
 
 ## Not available here
 
-- No end-to-end test runs a real `claude` binary; tests use a fake one via
-  `DUMMIE_CLAUDE_BIN`.
+- CI runs no real `claude` binary; tests use a fake one via `DUMMIE_CLAUDE_BIN`.
+  `scripts/e2e-continue.mjs` runs the real one, signed out, where it is installed.
 - Code signing on macOS is ad hoc only; there is no notarization.
 
 The harness structure is adapted from repository-harness; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

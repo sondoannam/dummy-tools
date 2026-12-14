@@ -45,12 +45,13 @@ node scripts/smoke-binary.mjs release/dummie-linux-x64  # on Linux x64; use the 
 Each rule names its authority and the check that guards it. Change the rule in
 its decision record first, then the check.
 
-| Rule                                                         | Authority                                                            | Guarded by                                       |
-| ------------------------------------------------------------ | -------------------------------------------------------------------- | ------------------------------------------------ |
-| Command modules load their work code lazily (`await import`) | [0001](docs/decisions/0001-lazy-loaded-commands.md)                  | `test/invariants.test.ts`                        |
-| `dummie claude` never reads, copies or prints login data     | [0002](docs/decisions/0002-claude-profiles-never-touch-logins.md)    | `test/claude.test.ts`, `test/invariants.test.ts` |
-| The version lives only in `package.json`; builds inject it   | [0003](docs/decisions/0003-standalone-binaries-with-bun.md)          | `test/cli.test.ts`, `scripts/smoke-binary.mjs`   |
-| Commits follow Conventional Commits                          | [0004](docs/decisions/0004-release-please-and-trusted-publishing.md) | `scripts/check-commits.mjs` in CI                |
+| Rule                                                         | Authority                                                            | Guarded by                                         |
+| ------------------------------------------------------------ | -------------------------------------------------------------------- | -------------------------------------------------- |
+| Command modules load their work code lazily (`await import`) | [0001](docs/decisions/0001-lazy-loaded-commands.md)                  | `test/invariants.test.ts`                          |
+| `dummie claude` never reads, copies or prints login data     | [0002](docs/decisions/0002-claude-profiles-never-touch-logins.md)    | `test/claude.test.ts`, `test/invariants.test.ts`   |
+| The version lives only in `package.json`; builds inject it   | [0003](docs/decisions/0003-standalone-binaries-with-bun.md)          | `test/cli.test.ts`, `scripts/smoke-binary.mjs`     |
+| `dummie claude` never writes a conversation transcript       | [0005](docs/decisions/0005-continue-sessions-by-fork.md)             | `test/invariants.test.ts`, `test/sessions.test.ts` |
+| Commits follow Conventional Commits                          | [0004](docs/decisions/0004-release-please-and-trusted-publishing.md) | `scripts/check-commits.mjs` in CI                  |
 
 ## Working in this repo
 
