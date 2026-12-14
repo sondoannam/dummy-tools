@@ -15,7 +15,8 @@ function action<A extends unknown[]>(fn: (...args: A) => Promise<void> | void) {
     try {
       await fn(...args);
     } catch (error) {
-      console.error(`Error: ${error instanceof Error ? error.message : String(error)}`);
+      const { describeError } = await import("../output");
+      console.error(`Error: ${describeError(error)}`);
       process.exit(1);
     }
   };
@@ -205,6 +206,7 @@ to carry on with the newest conversation in this folder (Claude Code copies it).
         ) => {
           const { getProfile, loadProfiles, storeHome } = await import("../claude/store");
           const { planContinue, ago } = await import("../claude/sessions");
+          const { notice } = await import("../output");
           // Everything after `--` is for claude, even when it looks like a session id:
           // the id is the second operand before the separator, if there is one
           const argv = process.argv;
@@ -219,21 +221,17 @@ to carry on with the newest conversation in this folder (Claude Code copies it).
             extra,
           });
           const s = plan.session;
-          console.error(
+          notice(
             `Continuing "${s.title}" (${s.id.slice(0, 8)}, ${ago(s.updated)}) from ${s.profile} in ${target}.`,
           );
-          console.error(
-            `The original stays as it is in ${s.profile}; ${target} gets its own copy.`,
-          );
+          notice(`The original stays as it is in ${s.profile}; ${target} gets its own copy.`);
           if (s.open) {
-            console.error(
-              `It is still open in ${s.profile}: the copy has what was saved up to now.`,
-            );
+            notice(`It is still open in ${s.profile}: the copy has what was saved up to now.`);
           }
-          console.error(
+          notice(
             `The first reply sends the whole conversation again on ${target}'s usage, and Claude's earlier reasoning from the other account is not carried over.`,
           );
-          if (plan.cwd !== process.cwd()) console.error(`Starting in ${plan.cwd}.`);
+          if (plan.cwd !== process.cwd()) notice(`Starting in ${plan.cwd}.`);
           if (options.dryRun) {
             console.log(`claude ${plan.args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(" ")}`);
             return;

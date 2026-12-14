@@ -214,6 +214,12 @@ describe("dummie claude (built)", () => {
     res = inWork(["claude", "continue", "alt", "3f2a", "-f", "main", "--dry-run", "--", "3f2a"]);
     expect(res.stdout.trim()).toBe(`claude --resume ${transcript} --fork-session 3f2a`);
 
+    // --quiet keeps the output and drops the side notes
+    res = inWork(["-q", "claude", "continue", "alt", "--dry-run"]);
+    expect(res.status).toBe(0);
+    expect(res.stderr).toBe("");
+    expect(res.stdout.trim()).toBe(`claude --resume ${transcript} --fork-session`);
+
     res = inWork(["claude", "sessions", "--limit", "3abc"]);
     expect(res.status).toBe(1);
     expect(res.stderr).toContain("--limit takes a whole number");
@@ -230,6 +236,12 @@ describe("dummie claude (built)", () => {
     const res = runIn(home, ["claude", "env", "nope"]);
     expect(res.status).toBe(1);
     expect(res.stderr).toContain('Unknown profile "nope"');
+    expect(res.stderr).not.toMatch(/^\s+at /m);
+
+    const debug = runIn(home, ["--debug", "claude", "env", "nope"]);
+    expect(debug.status).toBe(1);
+    expect(debug.stderr).toContain('Error: Unknown profile "nope"');
+    expect(debug.stderr).toMatch(/^\s+at /m);
   });
 });
 
