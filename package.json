@@ -1,7 +1,7 @@
 {
   "name": "dummie-tools",
   "version": "2.1.0",
-  "description": "This is a set of my idea tools",
+  "description": "Small CLI tools: share one Claude Code setup across several accounts, and print directory trees for prompts and READMEs",
   "publishConfig": {
     "access": "public"
   },
@@ -28,10 +28,13 @@
   },
   "keywords": [
     "cli",
-    "tools",
-    "typescript",
+    "claude",
+    "claude-code",
+    "profiles",
     "directory-tree",
-    "file-structure"
+    "tree",
+    "file-structure",
+    "typescript"
   ],
   "author": "Son Doan Nam <sondoannam202@gmail.com>",
   "license": "MIT",

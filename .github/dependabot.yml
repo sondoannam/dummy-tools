@@ -1,0 +1,30 @@
+# Weekly update pull requests, grouped by kind. Commit messages follow
+# Conventional Commits so scripts/check-commits.mjs accepts them: runtime
+# dependency updates use "deps:" and go into the next release's changelog;
+# dev tools ("chore:") and Actions ("ci:") updates are left out of it.
+# Major versions come as pull requests of their own.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: deps
+      prefix-development: chore
+    groups:
+      dev:
+        dependency-type: development
+        update-types: [minor, patch]
+      runtime:
+        dependency-type: production
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
