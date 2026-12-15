@@ -1,0 +1,300 @@
+import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import * as readline from "node:readline";
+import { PassThrough } from "node:stream";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { ErrorCode, PROTOCOL_VERSION } from "../src/rpc/protocol";
+import { type RpcModule, serve } from "../src/rpc/server";
+
+type Message = {
+  id?: number | string | null;
+  result?: unknown;
+  error?: { code: number; message: string };
+  method?: string;
+  params?: unknown;
+};
+
+/** Run the server on in-memory streams with the given lines, return every line it wrote. */
+async function exchange(
+  lines: string[],
+  modules: Record<string, () => Promise<RpcModule>>,
+): Promise<Message[]> {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const chunks: string[] = [];
+  output.on("data", (c) => chunks.push(String(c)));
+  const done = serve(input, output, { modules });
+  input.end(`${lines.join("\n")}\n`);
+  await done;
+  return chunks
+    .join("")
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l));
+}
+
+describe("rpc server", () => {
+  let loads = 0;
+  const modules = {
+    test: async (): Promise<RpcModule> => {
+      loads++;
+      return {
+        methods: {
+          "test.echo": (p) => p,
+          "test.fail": () => {
+            throw new Error("it broke");
+          },
+          "test.talk": (_p, call) => {
+            call.notify("log", { message: "working", request: call.id });
+            return "done";
+          },
+        },
+      };
+    },
+  };
+  beforeEach(() => {
+    loads = 0;
+  });
+  const req = (id: number | string, method: string, params?: unknown) =>
+    JSON.stringify({ jsonrpc: "2.0", id, method, params });
+
+  it("answers requests and loads a module once", async () => {
+    const out = await exchange(
+      [req(1, "test.echo", { a: 1 }), req("two", "test.echo", {})],
+      modules,
+    );
+    expect(out).toContainEqual({ jsonrpc: "2.0", id: 1, result: { a: 1 } });
+    expect(out).toContainEqual({ jsonrpc: "2.0", id: "two", result: {} });
+    expect(loads).toBe(1);
+  });
+
+  it("reports bad input with JSON-RPC error codes", async () => {
+    const out = await exchange(
+      [
+        "{not json",
+        JSON.stringify([{ jsonrpc: "2.0", id: 1, method: "test.echo" }]),
+        JSON.stringify({ jsonrpc: "1.0", id: 2, method: "test.echo" }),
+        req(3, "test.missing"),
+        req(4, "nomodule.x"),
+        req(5, "constructor.x"),
+        JSON.stringify({ jsonrpc: "2.0", id: 6, method: "test.echo", params: 5 }),
+      ],
+      modules,
+    );
+    const codes = Object.fromEntries(out.map((m) => [String(m.id), m.error?.code]));
+    expect(codes).toEqual({
+      null: ErrorCode.InvalidRequest, // the batch; the parse error also has id null
+      "2": ErrorCode.InvalidRequest,
+      "3": ErrorCode.MethodNotFound,
+      "4": ErrorCode.MethodNotFound,
+      "5": ErrorCode.MethodNotFound,
+      "6": ErrorCode.InvalidRequest,
+    });
+    expect(out.filter((m) => m.error?.code === ErrorCode.ParseError)).toHaveLength(1);
+  });
+
+  it("turns thrown errors into a message without a stack", async () => {
+    const [m] = await exchange([req(1, "test.fail")], modules);
+    expect(m.error).toEqual({ code: ErrorCode.Failed, message: "it broke" });
+  });
+
+  it("sends notifications before the reply", async () => {
+    const out = await exchange([req(7, "test.talk")], modules);
+    expect(out).toEqual([
+      { jsonrpc: "2.0", method: "log", params: { message: "working", request: 7 } },
+      { jsonrpc: "2.0", id: 7, result: "done" },
+    ]);
+  });
+
+  it("cancels a request that has not started", async () => {
+    const out = await exchange(
+      [
+        req(1, "test.echo", {}),
+        JSON.stringify({ jsonrpc: "2.0", method: "$/cancel", params: { id: 1 } }),
+      ],
+      modules,
+    );
+    expect(out).toEqual([
+      { jsonrpc: "2.0", id: 1, error: { code: ErrorCode.Cancelled, message: "Cancelled" } },
+    ]);
+  });
+
+  it("refuses an id that is still in use", async () => {
+    const out = await exchange([req(1, "test.echo", {}), req(1, "test.echo", {})], modules);
+    expect(out.filter((m) => m.error?.code === ErrorCode.InvalidRequest)).toHaveLength(1);
+  });
+});
+
+// Protocol tests against the built CLI, the way the desktop app runs it
+const cli = path.join(__dirname, "..", "dist", "cli.js");
+
+class Client {
+  private next = 1;
+  private waiting = new Map<number, (m: Message) => void>();
+  readonly notes: Message[] = [];
+  readonly stderr: string[] = [];
+
+  constructor(readonly proc: ChildProcessWithoutNullStreams) {
+    readline.createInterface({ input: proc.stdout }).on("line", (line) => {
+      const m = JSON.parse(line) as Message;
+      if (typeof m.id === "number" && this.waiting.has(m.id)) {
+        this.waiting.get(m.id)?.(m);
+        this.waiting.delete(m.id);
+      } else this.notes.push(m);
+    });
+    proc.stderr.on("data", (c) => this.stderr.push(String(c)));
+  }
+
+  call(method: string, params?: unknown): Promise<Message> {
+    const id = this.next++;
+    return new Promise((resolve) => {
+      this.waiting.set(id, resolve);
+      this.proc.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+    });
+  }
+
+  async result<T>(method: string, params?: unknown): Promise<T> {
+    const m = await this.call(method, params);
+    if (m.error) throw new Error(`${method}: ${m.error.code} ${m.error.message}`);
+    return m.result as T;
+  }
+
+  close(): Promise<number | null> {
+    return new Promise((resolve) => {
+      this.proc.on("exit", resolve);
+      this.proc.stdin.end();
+    });
+  }
+}
+
+describe("dummie rpc (built)", () => {
+  let home: string;
+  let client: Client;
+
+  beforeAll(() => {
+    if (!fs.existsSync(cli)) throw new Error("dist/cli.js missing: run `npm run build` first");
+  });
+
+  beforeEach(() => {
+    home = fs.mkdtempSync(path.join(os.tmpdir(), "dummie-rpc-"));
+    const main = path.join(home, ".claude");
+    fs.mkdirSync(path.join(main, "agents"), { recursive: true });
+    fs.writeFileSync(path.join(main, "agents", "planner.md"), "# planner");
+    fs.writeFileSync(path.join(main, "CLAUDE.md"), "# rules");
+    client = new Client(
+      spawn(process.execPath, [cli, "rpc"], {
+        env: {
+          ...process.env,
+          HOME: home,
+          USERPROFILE: home,
+          DUMMIE_CLAUDE_HOME: path.join(home, ".dummie", "claude"),
+          DUMMIE_CLAUDE_BIN: path.join(home, "no-claude"),
+          DUMMIE_CONFIG: path.join(home, "no-config.json"),
+        },
+      }),
+    );
+  });
+
+  afterEach(async () => {
+    if (client.proc.exitCode === null) await client.close();
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+
+  it("says hello with its protocol and core versions", async () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8"));
+    const hello = await client.result("app.hello", { client: "test" });
+    expect(hello).toEqual({
+      protocol: PROTOCOL_VERSION,
+      core: pkg.version,
+      standalone: false,
+      platform: process.platform,
+    });
+  });
+
+  it("captures, adds, plans, applies and undoes an apply", async () => {
+    await client.result("claude.capture", {});
+    expect(await client.result("claude.store", {})).toMatchObject({ hasContent: true, legacy: [] });
+
+    const added = await client.result<{ profile: { dir: string }; apply?: { backups: string[] } }>(
+      "claude.profiles.add",
+      { name: "alt", apply: false },
+    );
+    expect(added.profile.dir).toBe(path.join(home, ".claude-alt"));
+    expect(added.apply).toBeUndefined();
+
+    const plan = await client.result<{ applied: { summary: string }[] }>("claude.plan", {
+      profiles: ["alt"],
+    });
+    expect(plan.applied.map((a) => a.summary)).toContain("link agents");
+    expect(fs.existsSync(path.join(home, ".claude-alt"))).toBe(false);
+
+    const applied = await client.result<{ backups: string[]; failed: unknown[] }>("claude.apply", {
+      profiles: ["alt"],
+    });
+    expect(applied.failed).toEqual([]);
+    expect(fs.lstatSync(path.join(home, ".claude-alt", "agents")).isSymbolicLink()).toBe(true);
+
+    const { backups } = await client.result<{ backups: { id: string; kind: string }[] }>(
+      "claude.backups.list",
+      {},
+    );
+    expect(backups[0]).toMatchObject({ id: applied.backups[0], kind: "apply", restorable: true });
+
+    const restored = await client.result<{ removed: string[]; safety: string }>(
+      "claude.backups.restore",
+      { id: applied.backups[0] },
+    );
+    expect(restored.removed.length).toBeGreaterThan(0);
+    expect(fs.existsSync(path.join(home, ".claude-alt"))).toBe(false);
+
+    const status = await client.result<{ profiles: { name: string; pending: string[] }[] }>(
+      "claude.status",
+      {},
+    );
+    expect(status.profiles.map((p) => p.name)).toEqual(["main", "alt"]);
+    expect(await client.close()).toBe(0);
+    // Nothing but protocol lines went to stdout (a stray line would have failed JSON.parse)
+  });
+
+  it("lists sessions with paging", async () => {
+    const project = path.join(home, ".claude", "projects", "-work");
+    fs.mkdirSync(project, { recursive: true });
+    for (const [i, id] of ["1", "2", "3"].entries()) {
+      const sid = `0000000${id}-0000-0000-0000-000000000000`;
+      const line = JSON.stringify({
+        type: "user",
+        sessionId: sid,
+        cwd: "/work",
+        message: { role: "user", content: `prompt number ${id} ${"x".repeat(200)}` },
+      });
+      const file = path.join(project, `${sid}.jsonl`);
+      fs.writeFileSync(file, `${line}\n`);
+      fs.utimesSync(file, 1000 + i, 1000 + i);
+    }
+    const page = await client.result<{
+      total: number;
+      sessions: { id: string; updated: string }[];
+    }>("claude.sessions.list", { offset: 1, limit: 1 });
+    expect(page.total).toBe(3);
+    expect(page.sessions).toHaveLength(1);
+    expect(page.sessions[0].id.startsWith("00000002")).toBe(true);
+    expect(page.sessions[0].updated).toMatch(/^\d{4}-\d\d-\d\dT/);
+  });
+
+  it("maps refusals to error codes", async () => {
+    const bad = await client.call("claude.profiles.add", { name: 5 });
+    expect(bad.error?.code).toBe(ErrorCode.InvalidParams);
+    const missing = await client.call("claude.backups.restore", { id: "nope" });
+    expect(missing.error).toEqual({ code: ErrorCode.NotFound, message: 'No backup named "nope"' });
+    const root = path.join(home, ".dummie", "claude");
+    fs.mkdirSync(root, { recursive: true });
+    fs.writeFileSync(
+      path.join(root, ".lock"),
+      JSON.stringify({ pid: process.pid, host: os.hostname(), started: "", command: "apply" }),
+    );
+    const locked = await client.call("claude.capture", {});
+    expect(locked.error?.code).toBe(ErrorCode.StoreLocked);
+  });
+});

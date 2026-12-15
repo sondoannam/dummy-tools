@@ -17,13 +17,20 @@ src/
     index.ts         registerCommands()
     strucview.ts     -> ../strucview, ../clipboard (lazy)
     claude.ts        -> ../claude/* (lazy)
+    rpc.ts           -> ../rpc/server (lazy; hidden, used by the desktop app)
     info.ts
     version-check.ts
   strucview.ts       directory tree walk and rendering (tree, markdown, json)
   clipboard.ts       platform clipboard programs
+  rpc/
+    protocol.ts      JSON-RPC method names, params, results and error codes
+    server.ts        newline-delimited JSON-RPC 2.0 over stdio, cancellation
+    modules/         app.*, claude.* methods (loaded on first use)
   claude/
-    store.ts         where profiles live; what is shared and what never is
-    ops.ts           capture, add, switch, status, sync, remove
+    store.ts         where profiles live; schema 2 store in v2/ and its migration
+    lock.ts          one writer at a time (<store>/.lock), reported when stale
+    errors.ts        refusals with a code (locked, read-only, not found)
+    ops.ts           capture, add, apply with manifests, status, backups, restore
     cli.ts           find and run the real `claude` binary with a profile
     sessions.ts      list saved conversations; plan `continue` (read only)
     fsutil.ts        atomic JSON writes, links and junctions
@@ -43,6 +50,14 @@ install.sh, install.ps1   standalone installers that verify SHA256SUMS
 - **Conversations are read, never written.** `src/claude/sessions.ts` reads the
   start of transcripts to list them; Claude Code itself copies one into another
   profile with `--fork-session`. See [decision 0005](decisions/0005-continue-sessions-by-fork.md).
+- **One writer, one schema.** Every change to the store holds `<store>/.lock` and
+  runs on the schema 2 layout in `<store>/v2/`; CLI 2.x only sees an empty
+  `profiles.json` at the old place. A store from a newer schema is read-only.
+- **Every apply can be undone.** Each apply writes `manifest.json` into its backup
+  with what it created and replaced; `restoreBackup` keeps the current state in a
+  new backup first and removes only what is still as the apply left it.
+- **The app talks to the core only through `dummie rpc`.** Errors carry a code and
+  a message meant for the user; stdout carries nothing but protocol lines.
 - **One version source.** `package.json` holds the version; tsup and Bun inject
   it as `__DUMMIE_VERSION__`. See [decision 0003](decisions/0003-standalone-binaries-with-bun.md).
 - **Releases are automated.** Commit messages decide the next version; see
