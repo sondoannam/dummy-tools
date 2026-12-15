@@ -1,0 +1,273 @@
+name: Desktop release
+
+# Builds the desktop app's installers: a universal macOS .dmg (built on the Intel
+# runner), Windows x64 .exe and .msi, Linux x64 .AppImage and .deb, each with the
+# `dummie` core built from the same commit.
+#
+# When release.yml calls it with a tag (desktop-vX.Y.Z), the bundles are signed with
+# the updater key, attached to that draft release, and the release is published
+# without becoming GitHub's "latest" (which stays the CLI's: install.sh reads it).
+# Then latest.json goes to the `desktop-latest` release, where the app looks for
+# updates. Pull requests that change this build run it too, signed with a key made
+# for the run and thrown away, and publish nothing. See PUBLISHING.md.
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/desktop-release.yml
+      - desktop/scripts/**
+      - desktop/src-tauri/tauri.conf.json
+      - desktop/src-tauri/Cargo.toml
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        description: Desktop release tag (desktop-vX.Y.Z) to build and publish
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ inputs.tag || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  BUN_VERSION: "1.4.4" # keep in step with binaries.yml
+  CARGO_TERM_COLOR: always
+  REPO: ${{ github.repository }}
+  FEED: https://github.com/${{ github.repository }}/releases/download/desktop-latest/latest.json
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      signed: ${{ steps.key.outputs.signed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || '' }}
+      - id: version
+        name: Version, and the tag that must match it
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          version="$(node -p 'require("./desktop/src-tauri/tauri.conf.json").version')"
+          for file in desktop/package.json; do
+            other="$(node -p "require('./$file').version")"
+            [ "$other" = "$version" ] || { echo "$file says $other, tauri.conf.json says $version" >&2; exit 1; }
+          done
+          if [ -n "$TAG" ] && [ "$TAG" != "desktop-v$version" ]; then
+            echo "Tag $TAG does not match the app's version $version" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - id: key
+        name: The updater key is set up (releases only)
+        env:
+          TAG: ${{ inputs.tag }}
+          PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          if [ -z "$TAG" ]; then
+            echo "signed=test" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$PUBKEY" ] || [ "$HAS_KEY" != true ]; then
+            echo "::error::A desktop release needs the updater key: the TAURI_SIGNING_PRIVATE_KEY secret and the TAURI_UPDATER_PUBKEY variable (PUBLISHING.md)."
+            exit 1
+          fi
+          echo "signed=release" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: build (${{ matrix.name }})
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos
+            runner: macos-15-intel
+            sidecar: universal-apple-darwin
+            args: --target universal-apple-darwin --bundles app,dmg
+            target: target/universal-apple-darwin/release
+          - name: windows
+            runner: windows-latest
+            sidecar: ""
+            args: --bundles nsis,msi
+            target: target/release
+          - name: linux
+            runner: ubuntu-22.04
+            sidecar: ""
+            args: --bundles appimage,deb
+            target: target/release
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || '' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+          key: release
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - name: Sidecar
+        run: node desktop/scripts/build-sidecar.mjs ${{ matrix.sidecar }}
+
+      # Pull requests sign with a key made here and thrown away, so the signing and
+      # latest.json are tested without the real key leaving the repository's secrets.
+      - name: Updater key
+        env:
+          SIGNED: ${{ needs.prepare.outputs.signed }}
+          PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        working-directory: desktop
+        run: |
+          if [ "$SIGNED" = release ]; then
+            key="$KEY"
+            echo "$PUBKEY" > "$RUNNER_TEMP/updater.pub"
+          else
+            npx tauri signer generate --ci -p "" -w "$RUNNER_TEMP/updater.key"
+            key="$(cat "$RUNNER_TEMP/updater.key")"
+            PASSWORD=""
+            cp "$RUNNER_TEMP/updater.key.pub" "$RUNNER_TEMP/updater.pub"
+          fi
+          echo "::add-mask::$key"
+          end="KEY_${RANDOM}${RANDOM}${RANDOM}"
+          {
+            echo "TAURI_SIGNING_PRIVATE_KEY<<$end"
+            echo "$key"
+            echo "$end"
+            echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$PASSWORD"
+          } >> "$GITHUB_ENV"
+      - name: Release settings
+        working-directory: desktop
+        run: node scripts/release-config.mjs "$RUNNER_TEMP/updater.pub" "$FEED" > "$RUNNER_TEMP/release.conf.json"
+      - name: Build the installers
+        working-directory: desktop
+        run: npx tauri build ${{ matrix.args }} --config "$RUNNER_TEMP/release.conf.json"
+      - name: Start the built app and ask the core
+        working-directory: desktop/src-tauri/${{ matrix.target }}
+        env:
+          DUMMIE_SMOKE: "1"
+        run: |
+          home="$RUNNER_TEMP/home"
+          mkdir -p "$home"
+          app=./dummie-desktop
+          [ "$RUNNER_OS" = Windows ] && app=./dummie-desktop.exe
+          if [ "$RUNNER_OS" = Linux ]; then
+            HOME="$home" xvfb-run -a "$app" | tee smoke.txt
+          else
+            HOME="$home" USERPROFILE="$home" "$app" | tee smoke.txt
+          fi
+          grep -q '^updates: on' smoke.txt
+          grep -q '^app.hello: {' smoke.txt
+      - name: Collect
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          src="desktop/src-tauri/${{ matrix.target }}/bundle"
+          mkdir -p out
+          find "$src" -maxdepth 2 -type f \
+            \( -name '*.dmg' -o -name '*.app.tar.gz*' -o -name '*-setup.exe*' -o -name '*.msi*' \
+               -o -name '*.AppImage*' -o -name '*.deb*' \) -exec cp {} out/ \;
+          # The macOS update bundle is named after the app alone; give it the version.
+          for f in out/*.app.tar.gz out/*.app.tar.gz.sig; do
+            [ -e "$f" ] || continue
+            mv "$f" "out/dummie_${VERSION}_universal.app.${f#out/*.app.}"
+          done
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.name }}
+          path: out/
+          if-no-files-found: error
+
+  publish:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || '' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: out
+          merge-multiple: true
+      - name: Release notes
+        if: inputs.tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release view "$TAG" --json body --jq .body > "$RUNNER_TEMP/notes.md" || true
+      - name: latest.json and SHA256SUMS
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ inputs.tag || format('desktop-v{0}', needs.prepare.outputs.version) }}
+        run: |
+          touch "$RUNNER_TEMP/notes.md"
+          node desktop/scripts/updater-manifest.mjs out --version "$VERSION" --tag "$TAG" \
+            --repo "$REPO" --notes-file "$RUNNER_TEMP/notes.md" --out "$RUNNER_TEMP/latest.json"
+          cat "$RUNNER_TEMP/latest.json"
+          (cd out && sha256sum -- $(ls | grep -v '\.sig$') > SHA256SUMS && cat SHA256SUMS)
+      - name: Attach to the release and publish it (not as latest)
+        if: inputs.tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          files=(out/*)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+            gh release edit "$TAG" --draft=false --latest=false
+          else
+            gh release create "$TAG" "${files[@]}" --title "$TAG" --generate-notes --verify-tag --latest=false
+          fi
+      # Last, so the app never sees a version whose files are not there yet.
+      - name: Point the updater at it
+        if: inputs.tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if ! gh release view desktop-latest >/dev/null 2>&1; then
+            gh release create desktop-latest --target "$(git rev-parse HEAD)" --prerelease --latest=false \
+              --title "dummie desktop: update feed" \
+              --notes "Where the desktop app looks for updates. The installers are on the desktop-v* releases."
+          fi
+          gh release upload desktop-latest "$RUNNER_TEMP/latest.json" --clobber
