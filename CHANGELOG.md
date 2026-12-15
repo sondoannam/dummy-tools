@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.1](https://github.com/sondoannam/dummy-tools/compare/v2.1.0...v2.1.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **cli:** make --debug and --quiet do what they say ([cbd25ea](https://github.com/sondoannam/dummy-tools/commit/cbd25ea0b5fb4a82f407b5d9c4595757e6eb2da3))
+* **cli:** pass --debug and --quiet through dummie's own variables ([a733703](https://github.com/sondoannam/dummy-tools/commit/a733703df9f1e561304789f2af59de94edd9a01a))
+
 ## [2.1.0](https://github.com/sondoannam/dummy-tools/compare/v2.0.0...v2.1.0) (2026-12-14)
 
 
