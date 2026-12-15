@@ -30,6 +30,9 @@ interface UiState {
   /** Terminal id from the `terminals` command, or "auto" for the first one found. */
   terminal: string;
   setTerminal: (terminal: string) => void;
+  /** Where Open and Continue start Claude Code: a tab in the app, or the terminal app. */
+  openIn: "app" | "terminal";
+  setOpenIn: (openIn: "app" | "terminal") => void;
   /** The program to run for Claude Code; empty means `claude` on PATH. */
   claudePath: string;
   setClaudePath: (path: string) => void;
@@ -83,6 +86,11 @@ export const useUi = create<UiState>((set) => ({
   setTerminal: (terminal) => {
     save("terminal", terminal);
     set({ terminal });
+  },
+  openIn: load("openIn") === "terminal" ? "terminal" : "app",
+  setOpenIn: (openIn) => {
+    save("openIn", openIn);
+    set({ openIn });
   },
   claudePath: load("claudePath") ?? "",
   setClaudePath: (claudePath) => {

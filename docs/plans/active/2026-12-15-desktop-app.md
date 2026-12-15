@@ -482,7 +482,17 @@ before the large claude module depends on them.
       (`desktop/src/lib/alerts.ts`). The popover opens Claude Code with a profile and
       copies `claude.env`, the line `dummie claude env` prints. Waiting for CI and
       review.
-- [ ] M6 to M7.
+- [ ] M6 embedded terminals: `pty.rs` runs each tab in a pseudo-terminal
+      (`portable-pty`): Claude Code for the profile, then the user's shell (PowerShell
+      on Windows), with output sent over a channel and `pty_write`, `pty_resize`,
+      `pty_kill`; every tab ends with the app. The page draws tabs with xterm.js and
+      keeps each terminal outside React, so it keeps running while other pages are
+      open and while the window is closed to the menu bar. Settings choose whether
+      Open and Continue use a tab or the terminal app (a tab by default); the popover
+      hands its requests to the main window. Ctrl+K inside a tab goes to the shell.
+      The smoke run starts a tab that echoes a word and waits for it. Waiting for CI
+      and review.
+- [ ] M7.
 
 ## Decisions
 

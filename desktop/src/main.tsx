@@ -2,12 +2,15 @@ import "@fontsource/atkinson-hyperlegible-next/400.css";
 import "@fontsource/atkinson-hyperlegible-next/600.css";
 import "@fontsource/atkinson-hyperlegible-next/700.css";
 import "@fontsource/atkinson-hyperlegible-mono/400.css";
+import "@xterm/xterm/css/xterm.css";
 import "./styles.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { followChanges } from "./lib/live";
+import { setNavigator } from "./lib/nav";
+import { OPEN_TAB_EVENT, openTerminal, type TerminalRequest } from "./lib/os";
 import { inTauri, rpc } from "./lib/rpc";
 import { makeRouter } from "./router";
 import { Background } from "./shell/Background";
@@ -21,6 +24,13 @@ const router = makeRouter(
 );
 applyTheme(useUi.getState().theme);
 void followChanges(client);
+setNavigator((to) => void router.navigate({ to }));
+// The popover asks for tabs here, where they live.
+if (inTauri()) {
+  void import("@tauri-apps/api/event").then(({ listen }) =>
+    listen<TerminalRequest>(OPEN_TAB_EVENT, (event) => void openTerminal(event.payload)),
+  );
+}
 // Status lines that record usage run ~/.dummie/bin/dummie: keep it pointing at this core
 if (inTauri()) void rpc("app.installShim", {}).catch(() => {});
 

@@ -1,5 +1,7 @@
 import { useUi } from "@/shell/store";
+import { goTo, onSurface } from "./nav";
 import { inTauri } from "./rpc";
+import { useTabs } from "./tabs";
 
 /**
  * Things only the Rust shell can do: open a terminal, reveal a file, copy text.
@@ -17,9 +19,34 @@ export interface TerminalRequest {
   args?: string[];
 }
 
-export async function openTerminal(req: TerminalRequest): Promise<void> {
-  const { terminal, toast } = useUi.getState();
+/** The event the popover sends the main window to open a tab there. */
+export const OPEN_TAB_EVENT = "dummie://open-tab";
+
+/**
+ * Start Claude Code for a profile: in a tab of the app, or in the terminal app,
+ * as Settings say. `external` asks for the terminal app whatever the setting.
+ */
+export async function openTerminal(
+  req: TerminalRequest,
+  options: { external?: boolean } = {},
+): Promise<void> {
+  const { terminal, toast, openIn } = useUi.getState();
   const claudePath = useUi.getState().claudePath.trim();
+  if (openIn === "app" && !options.external) {
+    if (onSurface() === "main") {
+      useTabs.getState().add({ ...req, claude: claudePath || null });
+      goTo("/terminals");
+      return;
+    }
+    if (inTauri()) {
+      // The popover hands the tab to the main window, which owns the tabs.
+      const { emitTo } = await import("@tauri-apps/api/event");
+      const { invoke } = await import("@tauri-apps/api/core");
+      await emitTo("main", OPEN_TAB_EVENT, req);
+      await invoke("show_main_window");
+      return;
+    }
+  }
   const command = [claudePath || "claude", ...(req.args ?? [])].join(" ");
   if (inTauri()) {
     const { invoke } = await import("@tauri-apps/api/core");
@@ -76,4 +103,12 @@ export async function listTerminals(): Promise<TerminalChoice[]> {
     { id: "iterm2", name: "iTerm2" },
     { id: "ghostty", name: "Ghostty" },
   ];
+}
+
+/** Ask for a folder (the desktop app only); null when none was chosen. */
+export async function chooseFolder(): Promise<string | null> {
+  if (!inTauri()) return null;
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const picked = await open({ directory: true, multiple: false });
+  return typeof picked === "string" ? picked : null;
 }

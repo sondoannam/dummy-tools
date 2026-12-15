@@ -5,9 +5,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { followChanges } from "./lib/live";
+import { setSurface } from "./lib/nav";
 import { applyTheme, useUi } from "./shell/store";
 import { TrayPopover } from "./tray/TrayPopover";
 
+setSurface("tray");
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 applyTheme(useUi.getState().theme);
 void followChanges(client);

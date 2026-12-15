@@ -1,13 +1,49 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setNavigator } from "@/lib/nav";
 import { openTerminal } from "@/lib/os";
+import { PtyInput, useTabs } from "@/lib/tabs";
 import { useUi } from "@/shell/store";
 
 afterEach(() => {
-  useUi.setState({ toasts: [], claudePath: "", terminal: "auto" });
+  useUi.setState({ toasts: [], claudePath: "", terminal: "auto", openIn: "app" });
+  useTabs.setState({ tabs: [], active: null });
+  setNavigator(null);
   localStorage.clear();
 });
 
-describe("openTerminal in the browser preview", () => {
+describe("openTerminal", () => {
+  it("opens a tab in the app and shows the terminals page", async () => {
+    const pages: string[] = [];
+    setNavigator((to) => pages.push(to));
+    useUi.getState().setClaudePath("/opt/bin/claude");
+    await openTerminal({ profile: "work", configDir: "/home/a/.claude-work", args: ["-c"] });
+    const { tabs, active } = useTabs.getState();
+    expect(tabs).toMatchObject([
+      {
+        profile: "work",
+        configDir: "/home/a/.claude-work",
+        args: ["-c"],
+        claude: "/opt/bin/claude",
+      },
+    ]);
+    expect(active).toBe(tabs[0].key);
+    expect(pages).toEqual(["/terminals"]);
+    expect(useUi.getState().toasts).toEqual([]);
+  });
+
+  it("uses the terminal app when asked to, whatever the setting", async () => {
+    await openTerminal(
+      { profile: "main", configDir: "/home/a/.claude", isDefault: true },
+      { external: true },
+    );
+    expect(useTabs.getState().tabs).toEqual([]);
+    expect(useUi.getState().toasts.at(-1)?.code).toBe("claude");
+  });
+});
+
+describe("openTerminal with the terminal app in the browser preview", () => {
+  beforeEach(() => useUi.getState().setOpenIn("terminal"));
+
   it("leaves CLAUDE_CONFIG_DIR out for the default profile", async () => {
     await openTerminal({ profile: "main", configDir: "/home/a/.claude", isDefault: true });
     expect(useUi.getState().toasts.at(-1)?.code).toBe("claude");
@@ -59,5 +95,32 @@ describe("themes", () => {
     for (const t of THEMES.filter((t) => !["system", "light"].includes(t.id))) {
       expect(css, t.id).toContain(`:root[data-theme="${t.id}"]`);
     }
+  });
+});
+
+describe("terminal input", () => {
+  it("keeps what comes before the pty starts and sends it first, in order", () => {
+    const sent: [number, string][] = [];
+    const input = new PtyInput((id, data) => sent.push([id, data]));
+    input.write("\x1b[1;1R");
+    input.write("a");
+    expect(sent).toEqual([]);
+    input.ready(7);
+    input.write("b");
+    expect(sent).toEqual([
+      [7, "\x1b[1;1R"],
+      [7, "a"],
+      [7, "b"],
+    ]);
+  });
+
+  it("sends nothing once the pty has ended", () => {
+    const sent: [number, string][] = [];
+    const input = new PtyInput((id, data) => sent.push([id, data]));
+    input.ready(3);
+    input.end();
+    input.write("x");
+    input.ready(4);
+    expect(sent).toEqual([]);
   });
 });

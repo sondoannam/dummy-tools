@@ -91,6 +91,9 @@ export function Layout() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Ctrl+K belongs to the shell inside a terminal tab; Cmd+K still opens the palette.
+      const inTerminal = e.target instanceof Element && e.target.closest(".xterm") !== null;
+      if (e.ctrlKey && !e.metaKey && inTerminal) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen(true);
