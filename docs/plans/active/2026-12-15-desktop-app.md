@@ -216,11 +216,23 @@ Each item lands with tests and, where it changes behaviour, a CLI command.
 3. **Store lock and schema version.** Writes to the store take a lock file
    (`~/.dummie/claude/.lock`, with a stale-lock timeout), so the CLI and the app
    cannot apply at the same time. `profiles.json` keeps `version`; a newer
-   version than the running core understands makes the core read only and say so.
+   version than the running core understands makes the core read-only and say so.
+   The lock and the version check only bind cores that know them: CLI 2.x reads
+   neither (it reads `profiles.json` without looking at `version`). So the first
+   lock-aware core moves the store to schema 2: after a backup, the profiles move
+   under a new key (`profiles2`) and `profiles` is left as `{}`. A 2.x CLI then
+   sees no profiles, so its `apply`, `capture` and `continue` change nothing and
+   end with "Unknown profile"; the schema 2 core's own error for a stale store
+   tells the user to update the CLI. A profile that an old CLI adds later lands in
+   `profiles` and is offered for import, not applied. Only schema 2 cores (the
+   bundled sidecar and the matching npm release) may write while the app runs,
+   and the app warns when the `dummie` on PATH is older than its sidecar.
 4. **Selective sharing.** Today every profile gets the whole store. `profiles.json`
    gains an optional `share` block per profile (by category, with per-skill,
    per-MCP-server and per-plugin exceptions). `planProfile` honours it; an item a
-   profile stops sharing becomes a local copy, never a deletion. CLI:
+   profile stops sharing becomes a local copy, never a deletion. `share` blocks
+   exist only in a schema 2 store, so a 2.x CLI, which would undo them by linking
+   the whole store again, never sees a profile that has one (core 3). CLI:
    `dummie claude share <profile> --skip skills/foo` and `--include`.
 5. **Account label.** Show which account a profile is signed in to: read
    `oauthAccount.emailAddress` and `organizationName` from that profile's
@@ -252,7 +264,13 @@ Each item lands with tests and, where it changes behaviour, a CLI command.
    a new read-only `sessionDetail` returns the first few user prompts. Both stay
    inside `sessions.ts`, so the read-only invariant test still covers them.
 9. **Restore and archives.** `restoreBackup(id)` puts a snapshot back (taking a
-   backup of the current state first). `exportStore` and `importStore` write and
+   backup of the current state first). Today an apply that only creates paths
+   (a link or file where nothing stood) moves nothing and makes no backup, so a
+   snapshot alone cannot undo it. Each apply therefore writes a manifest into its
+   backup with every path it created; restore removes those paths, but only when
+   each is still the link or file the apply made (a link into the store, or a file
+   with the same content), and lists any it leaves. Replaced paths need no record:
+   they are already in the backup. `exportStore` and `importStore` write and
    read a zip of the store; `mcp.json` may hold API keys, so export asks for
    confirmation and the archive is written with owner-only permissions.
 10. **Change events.** `app.watch` starts `fs.watch` on the store, profile
@@ -333,13 +351,20 @@ scripts/build-sidecar.mjs   builds dummie for the host or a given target and
   `ci.yml` covers `src/rpc/` through `npm test`.
 - **Releases**: release-please gains a second package, `desktop`, with its own
   version and tags (`desktop-v1.2.3`, so that package sets
-  `include-component-in-tag`); the npm package keeps its `v2.x.y` tags. A desktop
+  `include-component-in-tag`); the npm package keeps its `v2.x.y` tags. The two
+  never share GitHub's "latest" release: `install.sh` and `install.ps1` download
+  from `releases/latest` today, which would break the day a desktop release
+  became latest. Desktop releases are published with `make_latest: false`, and
+  before the first one the installers resolve the newest `v*` release themselves
+  instead of trusting `latest`. A desktop
   release builds the sidecar from the same commit and bundles: macOS universal
   `.dmg` (built on the Intel runner, which is easier to get than Apple silicon),
   Windows x64 `.msi` and `.exe`, Linux x64 `.AppImage` and `.deb`. Windows and
   Linux arm64 follow when there is demand.
-- **Updates**: the Tauri updater reads `latest.json` from the newest GitHub
-  release. Artifacts are signed with an updater key kept as a repository secret.
+- **Updates**: the Tauri updater never reads GitHub's latest release, which
+  belongs to the CLI. The desktop release job also uploads `latest.json` to a
+  fixed pointer release, `desktop-latest`, and the updater endpoint is that
+  asset's download URL. Artifacts are signed with an updater key kept as a repository secret.
 - **Signing**: macOS builds are signed ad hoc at first, so a first launch needs
   "Open Anyway" in Privacy & Security; the README shows how. Windows builds are
   unsigned at first and SmartScreen warns once. Apple notarization and a Windows
@@ -352,14 +377,14 @@ Each milestone ends with its checks green and something the owner can try.
 
 | #   | Milestone             | Done when                                                                                                                                                          |
 | --- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| M0  | Core API              | `dummie rpc` serves profiles, status, plan, apply, sessions and backups; store lock and schema check; protocol tests spawn the built CLI.                          |
+| M0  | Core API              | `dummie rpc` serves profiles, status, plan, apply, sessions and backups; store lock, schema 2 move and apply manifests; protocol tests spawn the built CLI.        |
 | M1  | App shell             | `desktop/` builds on three OSes; sidecar supervised; PATH resolved; sidebar, palette, settings and module registry; strucview module works end to end.             |
 | M2  | Profiles and setup    | Add, remove, sign in, label; capture; sharing matrix with selective sharing (core 3.4); preview and apply; backups and restore; account label if 0007 is accepted. |
 | M3  | Sessions              | List, filter, search, detail; open and continue in an external terminal; change events refresh the list.                                                           |
 | M4  | Usage                 | Status line bridge with the user's own status line kept; usage cards and history; threshold notifications; checked on the owner's machine with real accounts.      |
 | M5  | Menu bar              | Popover, active profile and shell snippet, start at login, single instance, menu-bar-only mode.                                                                    |
 | M6  | Embedded terminals    | PTY tabs per profile and folder; continue a conversation into a new tab; tabs survive window close while the app runs.                                             |
-| M7  | Packaging and updates | Release component, universal macOS build, Windows and Linux bundles, updater, install docs.                                                                        |
+| M7  | Packaging and updates | Release component, universal macOS build, Windows and Linux bundles, updater via `desktop-latest`, CLI installers that skip desktop releases, install docs.        |
 
 M1 ships strucview first on purpose: the second module proves the module seams
 before the large claude module depends on them.
@@ -374,8 +399,11 @@ before the large claude module depends on them.
   and prints its output; turning usage tracking off restores the original setting
   from the store. A failure in the bridge prints the original output or nothing,
   never an error.
-- **CLI and app writing the store at once.** Lock file (core 3.3). A lock older
-  than its timeout is reported, not silently broken.
+- **CLI and app writing the store at once.** Lock file (core 3). A lock older
+  than its timeout is reported, not silently broken. CLI 2.x knows no lock, so the
+  schema 2 move leaves it no profiles to write.
+- **A desktop release breaking CLI installs.** Desktop releases are never
+  GitHub's latest, and the installers pick the newest `v*` release.
 - **App started without the shell PATH.** `env.rs` and a setting for the binary.
 - **Sidecar crash.** Supervisor restarts it; requests in flight fail with a
   visible error; repeated crashes show a banner with the log path.
@@ -386,7 +414,8 @@ before the large claude module depends on them.
 - **Scope.** Milestones are independent enough to stop after any of them with a
   working app.
 - Recovery for the user: every apply keeps a backup; Backups restores one. The app
-  never deletes a profile directory or a conversation.
+  never deletes a profile directory or a conversation. Restore also removes
+  what an apply created, from the apply's manifest.
 
 ## Progress
 
@@ -431,6 +460,11 @@ before the large claude module depends on them.
   Rust still touches no files of the user.
 - Linux trays ignore left clicks, so the popover cannot be the only tray surface
   there; the tray menu carries the profiles on Linux.
+- Review of the plan (CodeRabbit on PR #21) found three gaps, now closed: a 2.x
+  CLI ignores the lock and would undo `share` blocks (schema 2 move); undo did not
+  remove paths an apply created (apply manifests); and a desktop release would
+  have become GitHub's latest and broken `install.sh` (separate release
+  discovery).
 - The first draft built two macOS apps on two runners; one universal build on the
   Intel runner avoids the Apple silicon shortage.
 
