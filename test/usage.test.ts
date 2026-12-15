@@ -234,9 +234,10 @@ describe("turning tracking on and off", () => {
     expect(isBridge(want?.desired.statusLine)).toBe(true);
     apply(ctx(), ["alt"], { plugins: false });
     expect(isBridge(settingsOf(altDir).statusLine)).toBe(true);
-    // The bridge for alt runs the shared status line
-    expect(runStatusline(input(1, 2), { ...process.env, CLAUDE_CONFIG_DIR: altDir }, home)).toBe(
-      "shared\n",
+    // The bridge for alt runs the shared status line and passes its output through
+    // as is (cmd's echo ends lines with \r\n on Windows).
+    expect(runStatusline(input(1, 2), { ...process.env, CLAUDE_CONFIG_DIR: altDir }, home)).toMatch(
+      /^shared\r?\n$/,
     );
   });
 });
