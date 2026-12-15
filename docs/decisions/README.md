@@ -12,3 +12,4 @@ old one and mark the old one `Superseded by NNNN`; do not rewrite history.
 | [0003](0003-standalone-binaries-with-bun.md)          | Standalone binaries are built with Bun                 | Accepted |
 | [0004](0004-release-please-and-trusted-publishing.md) | Releases via release-please and npm trusted publishing | Accepted |
 | [0005](0005-continue-sessions-by-fork.md)             | Continue a conversation in another profile by forking  | Accepted |
+| [0006](0006-desktop-app-with-tauri.md)                | A Tauri desktop app drives the same core as the CLI    | Proposed |
