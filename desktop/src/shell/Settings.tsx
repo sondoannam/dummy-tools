@@ -11,7 +11,7 @@ import {
 } from "@/lib/shell";
 import { THEMES, type Theme, useUi } from "./store";
 import { Button, PageHeader } from "./ui";
-import { UPDATE_KEY, useUpdate } from "./updates";
+import { UPDATE_KEY, updateStatus, useUpdate } from "./updates";
 
 function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
@@ -76,24 +76,14 @@ function Updates() {
       await queryClient.invalidateQueries({ queryKey: UPDATE_KEY });
     } catch (error) {
       useUi.getState().toast(`Could not install the update: ${String(error)}`);
+      // Ask again, so the button offers what the feed has now.
+      void queryClient.invalidateQueries({ queryKey: UPDATE_KEY });
     } finally {
       setInstalling(false);
     }
   };
 
-  const error = update.error;
-  let status: ReactNode;
-  if (view && !view.enabled) {
-    status = `This build (${view.current}) does not update itself. New versions are on the project's GitHub Releases page.`;
-  } else if (view?.available) {
-    status = `dummie ${view.available.version} is ready. You have ${view.current}.`;
-  } else if (view) {
-    status = `You have the newest version, ${view.current}.`;
-  } else if (error) {
-    status = `Could not check for updates: ${String(error)}`;
-  } else {
-    status = autoUpdate || checking ? "Checking…" : "Not checked yet.";
-  }
+  const status = updateStatus(view, update.error, autoUpdate || checking);
 
   return (
     <div className="space-y-3">

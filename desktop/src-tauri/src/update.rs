@@ -5,6 +5,7 @@
 //! the plugin is registered only when they are there and every command here says that
 //! updates are off otherwise.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use serde::Serialize;
@@ -32,9 +33,13 @@ pub struct Available {
     pub date: Option<String>,
 }
 
-/// The update found by the last check, kept for `install`.
+/// The update found by the last check, kept for `install`, and whether one is being
+/// installed, so a second click or a later check cannot start another install.
 #[derive(Default)]
-pub struct Pending(Mutex<Option<Update>>);
+pub struct Pending {
+    update: Mutex<Option<Update>>,
+    installing: AtomicBool,
+}
 
 /// Whether a configuration turns the updater on: it needs both a public key and
 /// somewhere to look.
@@ -79,7 +84,7 @@ pub async fn check<R: Runtime>(app: &AppHandle<R>) -> Result<UpdateView, String>
             .and_then(|d| d.as_str())
             .map(str::to_string),
     });
-    *app.state::<Pending>().0.lock().unwrap() = found;
+    *app.state::<Pending>().update.lock().unwrap() = found;
     Ok(UpdateView {
         current,
         enabled: true,
@@ -92,17 +97,22 @@ pub async fn install<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     if !enabled(app) {
         return Err("This build of dummie does not update itself.".into());
     }
-    let update = app
-        .state::<Pending>()
-        .0
-        .lock()
-        .unwrap()
-        .take()
-        .ok_or("Check for updates first.")?;
-    update
-        .download_and_install(|_, _| {}, || {})
-        .await
-        .map_err(|e| e.to_string())
+    let pending = app.state::<Pending>();
+    if pending.installing.swap(true, Ordering::SeqCst) {
+        return Err("The update is already being installed.".into());
+    }
+    let Some(update) = pending.update.lock().unwrap().take() else {
+        pending.installing.store(false, Ordering::SeqCst);
+        return Err("Check for updates first.".into());
+    };
+    let result = update.download_and_install(|_, _| {}, || {}).await;
+    if let Err(e) = result {
+        // Keep the update for another try, unless a newer check has replaced it.
+        pending.update.lock().unwrap().get_or_insert(update);
+        pending.installing.store(false, Ordering::SeqCst);
+        return Err(e.to_string());
+    }
+    Ok(())
 }
 
 #[cfg(test)]
