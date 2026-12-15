@@ -371,11 +371,14 @@ scripts/build-sidecar.mjs   builds dummie for the host or a given target and
   belongs to the CLI. The desktop release job also uploads `latest.json` to a
   fixed pointer release, `desktop-latest`, and the updater endpoint is that
   asset's download URL. Artifacts are signed with an updater key kept as a repository secret.
-- **Signing**: macOS builds are signed ad hoc at first, so a first launch needs
-  "Open Anyway" in Privacy & Security; the README shows how. Windows builds are
-  unsigned at first and SmartScreen warns once. Apple notarization and a Windows
-  certificate are follow-ups if the app finds users.
-- **Distribution**: GitHub Releases; a Homebrew cask and a winget manifest later.
+- **Signing**: the owner's decision is that the app is for developers who download
+  it from GitHub Releases and install it themselves, not a store or global
+  release. So builds stay without paid certificates: macOS builds are signed ad
+  hoc, and a first launch needs "Open Anyway" in Privacy & Security (or
+  `xattr -dr com.apple.quarantine`); Windows builds are unsigned and SmartScreen
+  warns once. The README's install section shows both. No Apple Developer Program
+  and no Windows certificate are planned.
+- **Distribution**: GitHub Releases only.
 
 ### 8. Milestones
 
@@ -413,8 +416,8 @@ before the large claude module depends on them.
 - **App started without the shell PATH.** `env.rs` and a setting for the binary.
 - **Sidecar crash.** Supervisor restarts it; requests in flight fail with a
   visible error; repeated crashes show a banner with the log path.
-- **Unsigned builds deter users.** Clear install steps; notarization when demand
-  justifies the Apple fee.
+- **Unsigned builds warn on first launch.** The audience is developers installing
+  from GitHub; the README gives the exact steps per system.
 - **Apple silicon runners are scarce.** The macOS app is built on Intel as a
   universal binary; only a smoke run needs Apple silicon, and it can be re-run.
 - **Scope.** Milestones are independent enough to stop after any of them with a
@@ -480,7 +483,8 @@ before the large claude module depends on them.
 Defaults are taken unless the owner says otherwise.
 
 - App name and bundle id: default "Dummie", `io.github.sondoannam.dummie`.
-- Apple Developer Program (99 USD a year) for notarization: default later.
+- Apple Developer Program: not planned. The owner wants developers to install
+  from GitHub Releases themselves (2026-12-15).
 - Updater signing key: the owner generates it (`tauri signer generate`) and adds it
   as a repository secret at M7; the key never leaves the owner's machine otherwise.
 - Account label (decision 0007): default propose it at M2.
