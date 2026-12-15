@@ -448,7 +448,12 @@ before the large claude module depends on them.
       terminals, `strucview.tree` in the core), `scripts/build-sidecar.mjs`, and
       `desktop.yml` building and starting the app on three OSes. Waiting for CI
       and the owner's notes on the prototype.
-- [ ] M2 to M7.
+- [ ] M2 profiles and setup: selective sharing in the core (`share` rules per
+      profile, `dummie claude share`, an item a profile stops sharing becomes its
+      own copy), `claude.setup.matrix` and `claude.setup.toggle`, profile labels and
+      the account a profile uses (decision 0007, proposed), wired into the Setup
+      and Profiles screens. Waiting for CI and review.
+- [ ] M3 to M7.
 
 ## Decisions
 
