@@ -229,7 +229,10 @@ Each item lands with tests and, where it changes behaviour, a CLI command.
    offers, never applies it, and its errors tell the user to update the CLI. So
    only schema 2 cores (the bundled sidecar and the matching npm release) write
    the store the app uses, and the app warns when the `dummie` on PATH is older
-   than its sidecar.
+   than its sidecar. The lock's guarantee covers lock-aware clients only. A 2.x
+   CLI can still register an app-managed profile directory, fill the old layout
+   with `capture` and apply it there; that is a deliberate use of an outdated
+   CLI, and the app's warning is the only safeguard for it.
 4. **Selective sharing.** Today every profile gets the whole store. `profiles.json`
    gains an optional `share` block per profile (by category, with per-skill,
    per-MCP-server and per-plugin exceptions). `planProfile` honours it; an item a
@@ -486,7 +489,10 @@ Defaults are taken unless the owner says otherwise.
 
 - Focused proof: vitest suites for the RPC server (spawned built CLI), selective
   sharing plans, the status line bridge (fixtures for every documented input
-  shape, plus missing `rate_limits`), store lock; frontend tests with the fake
+  shape, plus missing `rate_limits`), store lock; a migration test that installs
+  `dummie-tools@2` from npm, migrates a store with an excluded skill, runs the 2.x
+  `add` and `apply` against the existing profile, and checks that the skill stays
+  local and nothing under `v2/` changed; frontend tests with the fake
   bridge; `cargo test` for the terminal command builders.
 - Integration or end-to-end proof: `tauri build --debug` and a scripted launch
   on Linux in CI; `scripts/e2e-continue.mjs` extended for the status line where a
