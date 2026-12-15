@@ -41,5 +41,8 @@ read that rather than a summary of it.
 - CI runs no real `claude` binary; tests use a fake one via `DUMMIE_CLAUDE_BIN`.
   `scripts/e2e-continue.mjs` runs the real one, signed out, where it is installed.
 - Code signing on macOS is ad hoc only; there is no notarization.
+- Pull requests test and build macOS on Intel runners, because GitHub is short of
+  Apple silicon ones; pushes to `main` and releases use Apple silicon. Label a pull
+  request `skip-macos` to leave macOS out of its CI run.
 
 The harness structure is adapted from repository-harness; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

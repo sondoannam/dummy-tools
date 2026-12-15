@@ -4,6 +4,8 @@ on:
   push:
     branches: [main, master]
   pull_request:
+    # labeled and unlabeled let the skip-macos label take effect without a new push.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   workflow_dispatch:
 
 permissions:
@@ -15,8 +17,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Both Node versions on Linux; Windows and macOS on the newest one only.
-  # macOS runners are the scarcest, so one macOS job keeps runs short.
+  # Both Node versions on Linux; Windows on the newest one only. macOS has
+  # its own job below.
   test:
     name: test (${{ matrix.os }}, node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
@@ -28,7 +30,6 @@ jobs:
           - { os: ubuntu-latest, node: 22 }
           - { os: ubuntu-latest, node: 24 }
           - { os: windows-latest, node: 24 }
-          - { os: macos-latest, node: 24 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -41,6 +42,24 @@ jobs:
         run: |
           npm run lint
           npm run typecheck
+      - run: npm test
+
+  # GitHub is short of Apple silicon (arm64) macOS runners, and a job that gets
+  # none is cancelled after about 15 minutes. So pull requests test macOS on the
+  # Intel runners, which are still easy to get; pushes to main and releases
+  # test on arm64. A pull request labelled skip-macos skips macOS altogether.
+  test-macos:
+    name: test (${{ github.event_name == 'pull_request' && 'macos-15-intel' || 'macos-latest' }}, node 24)
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'skip-macos') }}
+    runs-on: ${{ github.event_name == 'pull_request' && 'macos-15-intel' || 'macos-latest' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
       - run: npm test
 
   # release-please reads commit messages to pick the next version, so every
