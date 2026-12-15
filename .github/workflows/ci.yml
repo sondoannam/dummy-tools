@@ -99,6 +99,22 @@ jobs:
       - run: node dist/cli.js --version
       - run: node dist/cli.js strucview -n -l 2
 
+  # The last schema 1 release (2.1.1) from npm must not be able to change a schema 2 store
+  # (plan 2026-12-15-desktop-app, core item 3).
+  legacy-store:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm install --prefix "$RUNNER_TEMP/old" --no-audit --no-fund dummie-tools@2.1.1
+      - run: node scripts/e2e-legacy.mjs "$RUNNER_TEMP/old/node_modules/dummie-tools/dist/cli.js"
+
   # One standalone binary on every change, so code that Bun cannot compile is
   # caught here. The full set of binaries and install scripts is checked by
   # binaries.yml when those files change, and on every release.

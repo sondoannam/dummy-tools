@@ -12,6 +12,8 @@ import {
   type Context,
   capture,
   envCommand,
+  listBackups,
+  restoreBackup,
   status,
 } from "../src/claude/ops";
 import {
@@ -115,7 +117,7 @@ afterEach(() => {
   fs.rmSync(home, { recursive: true, force: true });
 });
 
-const storeFile = (...p: string[]) => path.join(ctx.home, ...p);
+const storeFile = (...p: string[]) => path.join(ctx.home, "v2", ...p);
 
 describe("capture", () => {
   it("copies only the shareable setup and never the login", () => {
@@ -414,5 +416,108 @@ describe("edge cases", () => {
     const data = loadProfiles(ctx.home);
     expect(() => getProfile(data, "constructor")).toThrow(/Unknown profile/);
     expect(addProfile(ctx, "constructor").dir).toBe(path.join(home, ".claude-constructor"));
+  });
+});
+
+describe("backups and restore", () => {
+  it("records what an apply created and removes it again on restore", () => {
+    capture(ctx);
+    const alt = addProfile(ctx, "alt");
+    const res = apply(ctx, ["alt"], { plugins: false });
+    expect(res.backups).toHaveLength(1);
+    const id = path.basename(res.backups[0]);
+    const manifest = readJson(path.join(res.backups[0], "manifest.json"));
+    expect(manifest).toMatchObject({ version: 1, kind: "apply", profile: "alt", dir: alt.dir });
+    expect(manifest.entries[0]).toEqual({ op: "path", path: alt.dir, kind: "dir" });
+
+    const back = restoreBackup(ctx, id);
+    expect(back.left).toEqual([]);
+    expect(back.removed).toContain(`~${path.sep}.claude-alt`);
+    // Everything went into the safety folder, and the empty profile folder is gone
+    expect(fs.existsSync(alt.dir)).toBe(false);
+    expect(back.safety && fs.existsSync(path.join(back.safety, "agents"))).toBe(true);
+    expect(listBackups(ctx).find((b) => b.id === path.basename(back.safety ?? ""))?.kind).toBe(
+      "safety",
+    );
+  });
+
+  it("puts replaced folders and settings back and keeps the links it takes away", () => {
+    capture(ctx);
+    const main = path.join(home, ".claude");
+    write(path.join(main, "settings.json"), '{"model":"sonnet"}');
+    const res = apply(ctx, ["main"], { plugins: false });
+    expect(isLink(path.join(main, "agents"))).toBe(true);
+
+    const back = restoreBackup(ctx, path.basename(res.backups[0]));
+    expect(isLink(path.join(main, "agents"))).toBe(false);
+    expect(fs.readFileSync(path.join(main, "agents", "planner.md"), "utf8")).toBe("# planner");
+    expect(readJson(path.join(main, "settings.json"))).toEqual({ model: "sonnet" });
+    expect(isLink(path.join(back.safety ?? "", "agents"))).toBe(true);
+    // The login and the rest of .claude.json are untouched
+    expect(readJson(path.join(home, ".claude.json")).oauthAccount).toBeDefined();
+  });
+
+  it("leaves a file it created when it was changed afterwards", () => {
+    capture(ctx);
+    const alt = addProfile(ctx, "alt");
+    const res = apply(ctx, ["alt"], { plugins: false });
+    write(path.join(alt.dir, "CLAUDE.md"), "edited by hand");
+    const back = restoreBackup(ctx, path.basename(res.backups[0]));
+    expect(back.left).toContainEqual({
+      item: `~${path.sep}${path.join(".claude-alt", "CLAUDE.md")}`,
+      reason: "it changed after the apply",
+    });
+    expect(fs.readFileSync(path.join(alt.dir, "CLAUDE.md"), "utf8")).toBe("edited by hand");
+  });
+
+  it("puts the MCP servers of .claude.json back without touching other keys", () => {
+    capture(ctx);
+    const file = path.join(home, ".claude.json");
+    const before = readJson(file);
+    writeJson(storeFile("mcp.json"), { mcpServers: { other: { type: "stdio", command: "x" } } });
+    const res = apply(ctx, ["main"], { plugins: false });
+    expect(Object.keys(readJson(file).mcpServers)).toEqual(["other"]);
+    writeJson(file, { ...readJson(file), numStartups: 9 });
+    restoreBackup(ctx, path.basename(res.backups[0]));
+    expect(readJson(file)).toEqual({ ...before, numStartups: 9 });
+  });
+
+  it("restores a store snapshot and keeps the current store first", () => {
+    capture(ctx);
+    capture(ctx);
+    const snap = listBackups(ctx).find((b) => b.kind === "store");
+    expect(snap).toMatchObject({ label: "capture", restorable: true });
+    write(storeFile("shared", "CLAUDE.md"), "changed");
+    fs.rmSync(storeFile("mcp.json"));
+    const back = restoreBackup(ctx, snap?.id ?? "");
+    expect(fs.readFileSync(storeFile("shared", "CLAUDE.md"), "utf8")).toBe("# my rules");
+    expect(fs.existsSync(storeFile("mcp.json"))).toBe(true);
+    expect(fs.readFileSync(path.join(back.safety ?? "", "shared", "CLAUDE.md"), "utf8")).toBe(
+      "changed",
+    );
+  });
+
+  it("brings a linked skills folder back after apply made it a real one", () => {
+    capture(ctx);
+    const alt = addProfile(ctx, "alt");
+    const elsewhere = path.join(home, "dotfiles-skills");
+    write(path.join(elsewhere, "synced", "acct", "SKILL.md"), "# acct");
+    fs.mkdirSync(alt.dir, { recursive: true });
+    fs.symlinkSync(elsewhere, path.join(alt.dir, "skills"), "junction");
+    const res = apply(ctx, ["alt"], { plugins: false });
+    const back = restoreBackup(ctx, path.basename(res.backups[0]));
+    expect(back.left).toEqual([]);
+    const skills = path.join(alt.dir, "skills");
+    expect(isLink(skills)).toBe(true);
+    expect(fs.realpathSync(skills)).toBe(fs.realpathSync(elsewhere));
+  });
+
+  it("refuses unknown ids, paths and backups made before manifests", () => {
+    capture(ctx);
+    fs.mkdirSync(storeFile("backups", "2026-01-01T00-00-00-000Z-main"), { recursive: true });
+    expect(listBackups(ctx).find((b) => b.kind === "unknown")?.restorable).toBe(false);
+    expect(() => restoreBackup(ctx, "2026-01-01T00-00-00-000Z-main")).toThrow(/cannot be restored/);
+    expect(() => restoreBackup(ctx, "nope")).toThrow(/No backup named/);
+    expect(() => restoreBackup(ctx, "../v2")).toThrow(/No backup named/);
   });
 });
