@@ -1,6 +1,6 @@
 {
   "name": "dummie-tools",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Small CLI tools: share one Claude Code setup across several accounts, and print directory trees for prompts and READMEs",
   "publishConfig": {
     "access": "public"
