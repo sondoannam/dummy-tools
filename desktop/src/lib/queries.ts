@@ -1,13 +1,33 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { type MethodName, type Params, rpc } from "./rpc";
 
-/** Every read goes through here, so a change can refresh what it touched. */
-export function useRpc<M extends MethodName>(method: M, params: Params<M>, enabled = true) {
+/**
+ * Every read goes through here, so a change can refresh what it touched.
+ * `keep` shows the last answer while a new one loads, for lists that are filtered as you type.
+ */
+export function useRpc<M extends MethodName>(
+  method: M,
+  params: Params<M>,
+  enabled = true,
+  keep = false,
+) {
   return useQuery({
     queryKey: [method, params],
     queryFn: () => rpc(method, params),
     enabled,
+    placeholderData: keep ? keepPreviousData : undefined,
   });
+}
+
+/** `value`, once it has stopped changing for `ms`. */
+export function useSettled<T>(value: T, ms = 250): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return settled;
 }
 
 /** A call that changes things; afterwards the listed reads load again. */

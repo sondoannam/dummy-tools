@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { followChanges } from "./lib/live";
 import { inTauri } from "./lib/rpc";
 import { makeRouter } from "./router";
 import { applyTheme, useUi } from "./shell/store";
@@ -18,6 +19,7 @@ const router = makeRouter(
   location.hash.startsWith("#") && location.hash.length > 1 ? `/${location.hash.slice(1)}` : "/",
 );
 applyTheme(useUi.getState().theme);
+void followChanges(client);
 
 // The browser preview keeps its place in memory; mirror it as a plain #name so a
 // view can be reloaded or sent as a link.

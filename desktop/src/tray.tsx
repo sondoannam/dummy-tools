@@ -4,11 +4,13 @@ import "./styles.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { followChanges } from "./lib/live";
 import { applyTheme, useUi } from "./shell/store";
 import { TrayPopover } from "./tray/TrayPopover";
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 applyTheme(useUi.getState().theme);
+void followChanges(client);
 
 async function openApp() {
   const { invoke } = await import("@tauri-apps/api/core");

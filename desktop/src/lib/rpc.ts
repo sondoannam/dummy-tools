@@ -36,6 +36,8 @@ export interface Bridge {
   call(method: string, params: unknown): Promise<unknown>;
   /** Log lines and change events from the core. Returns a function that stops listening. */
   onNotification(fn: (method: string, params: unknown) => void): () => void;
+  /** Runs each time the core comes back after it stopped; it remembers nothing from before. */
+  onCoreRestart?(fn: () => void): () => void;
 }
 
 export const inTauri = (): boolean =>
@@ -64,6 +66,19 @@ async function tauriBridge(): Promise<Bridge> {
       const stop = listen<{ method: string; params: unknown }>("rpc://notification", (event) =>
         fn(event.payload.method, event.payload.params),
       );
+      return () => {
+        void stop.then((unlisten) => unlisten());
+      };
+    },
+    onCoreRestart(fn) {
+      let down = false;
+      const stop = listen<{ state: string }>("core://status", (event) => {
+        if (event.payload.state === "restarting") down = true;
+        else if (event.payload.state === "running" && down) {
+          down = false;
+          fn();
+        }
+      });
       return () => {
         void stop.then((unlisten) => unlisten());
       };
