@@ -1,13 +1,13 @@
-import { useState } from "react";
 import { cableFor } from "@/lib/cables";
 import type { UsageView } from "@/lib/planned";
-import { useProfiles, useRpc } from "@/lib/queries";
-import { Failure, Loading, PageHeader } from "@/shell/ui";
+import { useProfiles, useRpc, useRpcAction } from "@/lib/queries";
+import { useUi } from "@/shell/store";
+import { Button, Failure, Loading, PageHeader } from "@/shell/ui";
 import { LimitMeter, ProfileName, usageSource } from "./parts";
 
 /** The 5-hour window over the last three days, one bar per hour. */
 function History({ usage, name }: { usage: UsageView; name: string }) {
-  const h = usage.history;
+  const h = usage.history.map((x) => ({ at: x.at, fiveHour: Math.round(x.fiveHour ?? 0) }));
   if (h.length === 0) return <p className="text-ink-3">No history yet</p>;
   const peak = Math.max(...h.map((x) => x.fiveHour));
   return (
@@ -43,10 +43,35 @@ function History({ usage, name }: { usage: UsageView; name: string }) {
   );
 }
 
+/** Turn recording on or off; it changes the profile's status line setting. */
+function Tracking({ name, on }: { name: string; on: boolean }) {
+  const track = useRpcAction("usage.track", ["usage.list", "claude.setup.matrix", "claude.status"]);
+  return (
+    <div className="space-y-1.5">
+      <Button
+        size="sm"
+        variant={on ? "quiet" : "primary"}
+        disabled={track.isPending}
+        onClick={() => track.mutate({ profile: name, on: !on })}
+      >
+        {on ? "Stop recording" : "Record usage"}
+      </Button>
+      {!on ? (
+        <p className="text-[12px] text-ink-3">
+          Claude Code then runs dummie as its status line, which notes the numbers and shows the
+          status line you had.
+        </p>
+      ) : null}
+      {track.error ? <p className="text-[12px] text-hot">{track.error.message}</p> : null}
+    </div>
+  );
+}
+
 export function Usage() {
   const { profiles } = useProfiles();
   const usage = useRpc("usage.list", {});
-  const [warnAt, setWarnAt] = useState(80);
+  const warnAt = useUi((s) => s.warnAt);
+  const setWarnAt = useUi((s) => s.setWarnAt);
 
   if (usage.isLoading) return <Loading />;
   if (usage.error) return <Failure error={usage.error} />;
@@ -71,6 +96,7 @@ export function Usage() {
                 <LimitMeter title="5-hour limit" window={u?.fiveHour ?? null} />
                 <LimitMeter title="Weekly limit" window={u?.week ?? null} long />
                 <p className="text-[12px] text-ink-3">{usageSource(u)}</p>
+                <Tracking name={p.name} on={!!u?.tracking} />
               </div>
               {u ? <History usage={u} name={p.name} /> : null}
             </section>
@@ -82,7 +108,8 @@ export function Usage() {
           Alerts
         </h2>
         <p className="mt-1 text-ink-2">
-          Get a notification when a profile passes this share of its 5-hour limit.
+          Warn when a profile passes this share of its 5-hour limit. The menu bar shows the warning;
+          system notifications come with the menu bar update.
         </p>
         <div className="mt-3 flex items-center gap-3">
           <input

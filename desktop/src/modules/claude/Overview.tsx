@@ -5,6 +5,7 @@ import { ago, clock, folder } from "@/lib/format";
 import { openTerminal } from "@/lib/os";
 import type { UsageView } from "@/lib/planned";
 import { useProfiles, useRpc } from "@/lib/queries";
+import { useUi } from "@/shell/store";
 import { Button, Failure, Loading, Notice, PageHeader } from "@/shell/ui";
 import { LimitMeter, PendingLink, ProfileName, type ProfileRow, usageSource } from "./parts";
 
@@ -68,6 +69,7 @@ function Strip({
 export function Overview() {
   const { profiles, isLoading, error } = useProfiles();
   const usage = useRpc("usage.list", {});
+  const warnAt = useUi((s) => s.warnAt);
   const status = useRpc("claude.status", {});
   const sessions = useRpc("claude.sessions.list", { limit: 6 });
 
@@ -92,7 +94,7 @@ export function Overview() {
   }
 
   const rows = usage.data?.usage ?? [];
-  const hot = rows.find((u) => (u.fiveHour?.used ?? 0) >= 85);
+  const hot = rows.find((u) => (u.fiveHour?.used ?? 0) >= warnAt);
   const room = hot ? roomiest(rows, hot.profile) : undefined;
   const last = sessions.data?.sessions.find((s) => s.profile === hot?.profile);
   const roomProfile = profiles.find((p) => p.name === room?.profile);
@@ -114,12 +116,12 @@ export function Overview() {
         {hot?.fiveHour && room && roomProfile ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line-strong bg-raised px-4 py-3">
             <p className="max-w-[70ch]">
-              <strong>{hot.profile}</strong> has used {hot.fiveHour.used}% of its 5-hour limit,
-              which resets at {clock(hot.fiveHour.resets)}.{" "}
+              <strong>{hot.profile}</strong> has used {Math.round(hot.fiveHour.used)}% of its 5-hour
+              limit, which resets at {clock(hot.fiveHour.resets)}.{" "}
               {last ? (
                 <>
                   You can carry on <q>{last.title}</q> in <strong>{room.profile}</strong>, which has
-                  used {room.fiveHour?.used}%.
+                  used {Math.round(room.fiveHour?.used ?? 0)}%.
                 </>
               ) : (
                 <>

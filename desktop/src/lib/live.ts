@@ -15,8 +15,15 @@ export const REFRESH: Record<Area, MethodName[]> = {
     "claude.profiles.list",
     "claude.profiles.extra",
   ],
-  profiles: ["claude.status", "claude.plan", "claude.setup.matrix", "claude.profiles.extra"],
+  profiles: [
+    "claude.status",
+    "claude.plan",
+    "claude.setup.matrix",
+    "claude.profiles.extra",
+    "usage.list",
+  ],
   sessions: ["claude.sessions.list", "claude.sessions.detail"],
+  usage: ["usage.list"],
 };
 
 /**

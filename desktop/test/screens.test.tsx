@@ -98,6 +98,15 @@ describe("screens against the fixtures", () => {
     expect(document.querySelector("pre")?.textContent).toContain("├── desktop");
   });
 
+  it("usage can be recorded for a profile that does not record it yet", async () => {
+    show("/usage");
+    const side = await screen.findByRole("region", { name: "Usage of side" });
+    fireEvent.click(within(side).getByRole("button", { name: "Record usage" }));
+    expect(await within(side).findByRole("button", { name: "Stop recording" })).toBeTruthy();
+    const main = screen.getByRole("region", { name: "Usage of main" });
+    expect(within(main).getByText("31%")).toBeTruthy();
+  });
+
   it("usage, backups, terminals, settings and the menu bar render", async () => {
     for (const [path, text] of [
       ["/usage", "Alerts"],

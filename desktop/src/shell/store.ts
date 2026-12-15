@@ -33,6 +33,9 @@ interface UiState {
   /** The program to run for Claude Code; empty means `claude` on PATH. */
   claudePath: string;
   setClaudePath: (path: string) => void;
+  /** Share of the 5-hour limit at which the menu bar warns, 50 to 100. */
+  warnAt: number;
+  setWarnAt: (percent: number) => void;
   toasts: Toast[];
   toast: (text: string, code?: string) => void;
   dismiss: (id: number) => void;
@@ -80,6 +83,11 @@ export const useUi = create<UiState>((set) => ({
     save("claudePath", claudePath);
     set({ claudePath });
   },
+  warnAt: Number(load("warnAt")) || 80,
+  setWarnAt: (warnAt) => {
+    save("warnAt", String(warnAt));
+    set({ warnAt });
+  },
   toasts: [],
   toast: (text, code) => {
     const id = next++;
@@ -117,6 +125,9 @@ if (typeof window !== "undefined") {
     if (event.key === "dummie.theme" && isTheme(event.newValue)) {
       useUi.setState({ theme: event.newValue });
       applyTheme(event.newValue);
+    }
+    if (event.key === "dummie.warnAt" && Number(event.newValue)) {
+      useUi.setState({ warnAt: Number(event.newValue) });
     }
   });
 }
