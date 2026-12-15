@@ -68,7 +68,7 @@ Tradeoffs:
 - The sidecar adds 40 to 50 MB to the app; the app is about 60 MB packed.
 - Usage numbers are only as fresh as the last reply in a session of that profile.
 - The app and the CLI can change the store at the same time, so writes need a lock.
-  CLI 2.x knows no lock, so the store moves to a schema that 2.x reads as empty.
+  CLI 2.x knows no lock, so the store moves to a folder that 2.x never reads.
 - The CLI and the app release from one repository, so each needs its own release
   discovery; GitHub's "latest" stays with the CLI.
 - The RPC protocol becomes a contract between the sidecar and the frontend. Both

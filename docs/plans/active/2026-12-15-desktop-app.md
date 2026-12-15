@@ -218,21 +218,24 @@ Each item lands with tests and, where it changes behaviour, a CLI command.
    cannot apply at the same time. `profiles.json` keeps `version`; a newer
    version than the running core understands makes the core read-only and say so.
    The lock and the version check only bind cores that know them: CLI 2.x reads
-   neither (it reads `profiles.json` without looking at `version`). So the first
-   lock-aware core moves the store to schema 2: after a backup, the profiles move
-   under a new key (`profiles2`) and `profiles` is left as `{}`. A 2.x CLI then
-   sees no profiles, so its `apply`, `capture` and `continue` change nothing and
-   end with "Unknown profile"; the schema 2 core's own error for a stale store
-   tells the user to update the CLI. A profile that an old CLI adds later lands in
-   `profiles` and is offered for import, not applied. Only schema 2 cores (the
-   bundled sidecar and the matching npm release) may write while the app runs,
-   and the app warns when the `dummie` on PATH is older than its sidecar.
+   neither, and its `add`, `apply` and `capture` write the store's files directly.
+   So the first lock-aware core moves the store to schema 2: after a backup, every
+   store file (`shared/`, the settings base, `mcp.json`, `plugins.json`,
+   overrides, backups and `profiles.json`) moves into `~/.dummie/claude/v2/`, and
+   the old path keeps only a `profiles.json` with `profiles: {}`. A 2.x CLI then
+   reads and writes only the old layout: it sees no profiles, `add` finds nothing
+   to link, and `capture` writes files that a schema 2 core never reads. The
+   schema 2 core treats anything that appears in the old layout as an import it
+   offers, never applies it, and its errors tell the user to update the CLI. So
+   only schema 2 cores (the bundled sidecar and the matching npm release) write
+   the store the app uses, and the app warns when the `dummie` on PATH is older
+   than its sidecar.
 4. **Selective sharing.** Today every profile gets the whole store. `profiles.json`
    gains an optional `share` block per profile (by category, with per-skill,
    per-MCP-server and per-plugin exceptions). `planProfile` honours it; an item a
    profile stops sharing becomes a local copy, never a deletion. `share` blocks
-   exist only in a schema 2 store, so a 2.x CLI, which would undo them by linking
-   the whole store again, never sees a profile that has one (core 3). CLI:
+   exist only in a schema 2 store, which a 2.x CLI cannot see, so it cannot undo
+   them by linking the whole store again (core 3). CLI:
    `dummie claude share <profile> --skip skills/foo` and `--include`.
 5. **Account label.** Show which account a profile is signed in to: read
    `oauthAccount.emailAddress` and `organizationName` from that profile's
@@ -401,7 +404,7 @@ before the large claude module depends on them.
   never an error.
 - **CLI and app writing the store at once.** Lock file (core 3). A lock older
   than its timeout is reported, not silently broken. CLI 2.x knows no lock, so the
-  schema 2 move leaves it no profiles to write.
+  schema 2 store lives where 2.x never looks.
 - **A desktop release breaking CLI installs.** Desktop releases are never
   GitHub's latest, and the installers pick the newest `v*` release.
 - **App started without the shell PATH.** `env.rs` and a setting for the binary.
@@ -461,7 +464,8 @@ before the large claude module depends on them.
 - Linux trays ignore left clicks, so the popover cannot be the only tray surface
   there; the tray menu carries the profiles on Linux.
 - Review of the plan (CodeRabbit on PR #21) found three gaps, now closed: a 2.x
-  CLI ignores the lock and would undo `share` blocks (schema 2 move); undo did not
+  CLI ignores the lock and would undo `share` blocks (schema 2 store in its own
+  folder); undo did not
   remove paths an apply created (apply manifests); and a desktop release would
   have become GitHub's latest and broken `install.sh` (separate release
   discovery).
