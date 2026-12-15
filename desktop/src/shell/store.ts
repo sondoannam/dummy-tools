@@ -36,6 +36,12 @@ interface UiState {
   /** Share of the 5-hour limit at which the menu bar warns, 50 to 100. */
   warnAt: number;
   setWarnAt: (percent: number) => void;
+  /** System notifications when a limit passes `warnAt` and when it is used up. */
+  notifyOn: boolean;
+  setNotifyOn: (on: boolean) => void;
+  /** The busiest 5-hour share as text next to the menu bar icon (macOS). */
+  trayTitle: boolean;
+  setTrayTitle: (on: boolean) => void;
   toasts: Toast[];
   toast: (text: string, code?: string) => void;
   dismiss: (id: number) => void;
@@ -87,6 +93,16 @@ export const useUi = create<UiState>((set) => ({
   setWarnAt: (warnAt) => {
     save("warnAt", String(warnAt));
     set({ warnAt });
+  },
+  notifyOn: load("notifyOn") !== "off",
+  setNotifyOn: (notifyOn) => {
+    save("notifyOn", notifyOn ? "on" : "off");
+    set({ notifyOn });
+  },
+  trayTitle: load("trayTitle") !== "off",
+  setTrayTitle: (trayTitle) => {
+    save("trayTitle", trayTitle ? "on" : "off");
+    set({ trayTitle });
   },
   toasts: [],
   toast: (text, code) => {

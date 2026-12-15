@@ -108,8 +108,8 @@ export function Usage() {
           Alerts
         </h2>
         <p className="mt-1 text-ink-2">
-          Warn when a profile passes this share of its 5-hour limit. The menu bar shows the warning;
-          system notifications come with the menu bar update.
+          Warn when a profile passes this share of a limit. The menu bar shows the warning, and a
+          notification comes once per limit until it resets (turn it off in Settings).
         </p>
         <div className="mt-3 flex items-center gap-3">
           <input

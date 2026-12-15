@@ -416,6 +416,15 @@ export function fixtureBridge(): Bridge {
       standalone: true,
       platform: "darwin",
     }),
+    "claude.env": (p) => {
+      const profile = state.profiles.find((x) => x.name === p.profile);
+      if (!profile)
+        throw new RpcFailure(ErrorCode.Failed, `Unknown profile "${String(p.profile)}"`);
+      const command = profile.default
+        ? "unset CLAUDE_CONFIG_DIR"
+        : `export CLAUDE_CONFIG_DIR='${profile.dir}'`;
+      return { command, shell: "zsh" };
+    },
     "claude.store": () => ({ root: `${HOME}/.dummie/claude`, hasContent: true, legacy: [] }),
     "claude.profiles.list": () => ({ profiles: state.profiles }),
     "claude.profiles.extra": () => ({ profiles: state.extra }),

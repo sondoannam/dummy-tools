@@ -1,7 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { listTerminals } from "@/lib/os";
 import { useRpc } from "@/lib/queries";
+import { setMenuBarOnly, setStartAtLogin, shellSettings } from "@/lib/shell";
 import { THEMES, type Theme, useUi } from "./store";
 import { PageHeader } from "./ui";
 
@@ -17,6 +18,31 @@ function Row({ title, hint, children }: { title: string; hint?: string; children
   );
 }
 
+function Check({
+  checked,
+  disabled,
+  onChange,
+  children,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (on: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <label className="flex items-center gap-2">
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+        className="size-4 accent-[var(--ink)]"
+      />
+      {children}
+    </label>
+  );
+}
+
 const select =
   "h-8 rounded-md border border-line-strong bg-pane px-2 outline-none focus:outline-2 focus:outline-focus";
 
@@ -28,6 +54,21 @@ export function Settings() {
   const claudePath = useUi((s) => s.claudePath);
   const setClaudePath = useUi((s) => s.setClaudePath);
   const terminals = useQuery({ queryKey: ["terminals"], queryFn: listTerminals });
+  const warnAt = useUi((s) => s.warnAt);
+  const notifyOn = useUi((s) => s.notifyOn);
+  const setNotifyOn = useUi((s) => s.setNotifyOn);
+  const trayTitle = useUi((s) => s.trayTitle);
+  const setTrayTitle = useUi((s) => s.setTrayTitle);
+  const queryClient = useQueryClient();
+  const shell = useQuery({ queryKey: ["shell"], queryFn: shellSettings });
+  const change = async (done: Promise<unknown>) => {
+    try {
+      await done;
+    } catch (error) {
+      useUi.getState().toast(`Could not change that: ${String(error)}`);
+    }
+    await queryClient.invalidateQueries({ queryKey: ["shell"] });
+  };
   const hello = useRpc("app.hello", { client: "desktop" });
   const store = useRpc("claude.store", {});
 
@@ -77,20 +118,31 @@ export function Settings() {
             spellCheck={false}
           />
         </Row>
-        <Row title="Menu bar">
+        <Row
+          title="Menu bar"
+          hint="Closing this window keeps dummie in the menu bar. Quit it from there."
+        >
           <div className="space-y-2">
-            <label className="flex items-center gap-2">
-              <input type="checkbox" defaultChecked className="size-4 accent-[var(--ink)]" />
-              Show usage in the menu bar
-            </label>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" className="size-4 accent-[var(--ink)]" />
-              Live in the menu bar only, without a Dock icon
-            </label>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" className="size-4 accent-[var(--ink)]" />
-              Start when I log in
-            </label>
+            <Check checked={trayTitle} onChange={setTrayTitle}>
+              Show the busiest 5-hour use next to the icon (macOS)
+            </Check>
+            <Check checked={notifyOn} onChange={setNotifyOn}>
+              Notify me when a profile passes {warnAt}% of a limit, and when it runs out
+            </Check>
+            <Check
+              checked={!!shell.data?.menuBarOnly}
+              disabled={!shell.data}
+              onChange={(on) => void change(setMenuBarOnly(on))}
+            >
+              Live in the menu bar only, without a Dock or taskbar icon
+            </Check>
+            <Check
+              checked={!!shell.data?.startAtLogin}
+              disabled={!shell.data}
+              onChange={(on) => void change(setStartAtLogin(on))}
+            >
+              Start in the menu bar when I log in
+            </Check>
           </div>
         </Row>
         <Row title="About">
