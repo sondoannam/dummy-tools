@@ -12,6 +12,14 @@ export type MethodName = keyof AllMethods;
 export type Params<M extends MethodName> = AllMethods[M]["params"];
 export type Result<M extends MethodName> = AllMethods[M]["result"];
 
+/** Codes the app handles itself; the rest come from the core's protocol. */
+export const ShellError = {
+  MethodNotFound: -32601,
+  Internal: -32603,
+  /** The Rust shell could not reach the core: it is starting or starting again. */
+  CoreUnavailable: -32099,
+} as const;
+
 /** A refusal from the core: `code` is one of the protocol's error codes. */
 export class RpcFailure extends Error {
   constructor(
@@ -46,7 +54,10 @@ async function tauriBridge(): Promise<Bridge> {
         if (typeof e === "object" && typeof e.code === "number") {
           throw new RpcFailure(e.code, e.message ?? "The core refused the request");
         }
-        throw new RpcFailure(-32603, typeof e === "string" ? e : "The core did not answer");
+        throw new RpcFailure(
+          ShellError.Internal,
+          typeof e === "string" ? e : "The core did not answer",
+        );
       }
     },
     onNotification(fn) {

@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import type { CellState } from "@/lib/planned";
+import { ShellError } from "@/lib/rpc";
 
 type Variant = "primary" | "plain" | "quiet" | "danger";
 
@@ -150,13 +151,17 @@ export function Loading() {
 
 export function Failure({ error }: { error: unknown }) {
   const message = error instanceof Error ? error.message : "Something went wrong";
-  const later = (error as { code?: number })?.code === -32601;
-  return later ? (
-    <Notice title="Arrives in a later version">
-      The core in this build does not serve this screen yet. The browser preview shows it with
-      sample data.
-    </Notice>
-  ) : (
-    <Notice title="The core refused this">{message}</Notice>
-  );
+  const code = (error as { code?: number })?.code;
+  if (code === ShellError.MethodNotFound) {
+    return (
+      <Notice title="Arrives in a later version">
+        The core in this build does not serve this screen yet. The browser preview shows it with
+        sample data.
+      </Notice>
+    );
+  }
+  if (code === ShellError.CoreUnavailable) {
+    return <Notice title="The core is starting again">{message}</Notice>;
+  }
+  return <Notice title="The core refused this">{message}</Notice>;
 }

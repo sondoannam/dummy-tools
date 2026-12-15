@@ -1,4 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { listTerminals } from "@/lib/os";
 import { useRpc } from "@/lib/queries";
 import { type Theme, useUi } from "./store";
 import { PageHeader } from "./ui";
@@ -21,6 +23,11 @@ const select =
 export function Settings() {
   const theme = useUi((s) => s.theme);
   const setTheme = useUi((s) => s.setTheme);
+  const terminal = useUi((s) => s.terminal);
+  const setTerminal = useUi((s) => s.setTerminal);
+  const claudePath = useUi((s) => s.claudePath);
+  const setClaudePath = useUi((s) => s.setClaudePath);
+  const terminals = useQuery({ queryKey: ["terminals"], queryFn: listTerminals });
   const hello = useRpc("app.hello", { client: "desktop" });
   const store = useRpc("claude.store", {});
 
@@ -41,13 +48,18 @@ export function Settings() {
           </select>
         </Row>
         <Row title="Terminal" hint="Where Open and Resume start Claude Code.">
-          <select aria-label="Terminal" className={select} defaultValue="auto">
+          <select
+            aria-label="Terminal"
+            className={select}
+            value={terminal}
+            onChange={(e) => setTerminal(e.target.value)}
+          >
             <option value="auto">The first one found</option>
-            <option>Terminal</option>
-            <option>iTerm2</option>
-            <option>Ghostty</option>
-            <option>WezTerm</option>
-            <option>Warp</option>
+            {terminals.data?.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
           </select>
         </Row>
         <Row
@@ -57,6 +69,8 @@ export function Settings() {
           <input
             aria-label="Path to claude"
             placeholder="claude"
+            value={claudePath}
+            onChange={(e) => setClaudePath(e.target.value)}
             className={`${select} w-80 font-mono text-[12.5px]`}
             spellCheck={false}
           />

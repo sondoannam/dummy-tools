@@ -70,6 +70,7 @@ export function TrayPopover({ onOpenApp }: { onOpenApp?: () => void }) {
                 openTerminal({
                   profile: roomProfile.name,
                   configDir: roomProfile.dir,
+                  isDefault: roomProfile.default,
                   cwd: last.cwd,
                   args: ["--resume", last.id, "--fork-session"],
                 })

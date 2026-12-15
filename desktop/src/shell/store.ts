@@ -14,18 +14,36 @@ interface UiState {
   setPaletteOpen: (open: boolean) => void;
   theme: Theme;
   setTheme: (theme: Theme) => void;
+  /** Terminal id from the `terminals` command, or "auto" for the first one found. */
+  terminal: string;
+  setTerminal: (terminal: string) => void;
+  /** The program to run for Claude Code; empty means `claude` on PATH. */
+  claudePath: string;
+  setClaudePath: (path: string) => void;
   toasts: Toast[];
   toast: (text: string, code?: string) => void;
   dismiss: (id: number) => void;
 }
 
-function savedTheme(): Theme {
+function load(key: string): string | null {
   try {
-    const t = localStorage.getItem("dummie.theme");
-    return t === "light" || t === "dark" ? t : "system";
+    return localStorage.getItem(`dummie.${key}`);
   } catch {
-    return "system";
+    return null;
   }
+}
+
+function save(key: string, value: string): void {
+  try {
+    localStorage.setItem(`dummie.${key}`, value);
+  } catch {
+    // Private windows may refuse storage; the choice still holds until reload.
+  }
+}
+
+function savedTheme(): Theme {
+  const t = load("theme");
+  return t === "light" || t === "dark" ? t : "system";
 }
 
 let next = 1;
@@ -36,12 +54,18 @@ export const useUi = create<UiState>((set) => ({
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
   theme: savedTheme(),
   setTheme: (theme) => {
-    try {
-      localStorage.setItem("dummie.theme", theme);
-    } catch {
-      // Private windows may refuse storage; the choice still holds until reload.
-    }
+    save("theme", theme);
     set({ theme });
+  },
+  terminal: load("terminal") ?? "auto",
+  setTerminal: (terminal) => {
+    save("terminal", terminal);
+    set({ terminal });
+  },
+  claudePath: load("claudePath") ?? "",
+  setClaudePath: (claudePath) => {
+    save("claudePath", claudePath);
+    set({ claudePath });
   },
   toasts: [],
   toast: (text, code) => {

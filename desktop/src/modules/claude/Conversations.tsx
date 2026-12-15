@@ -175,6 +175,7 @@ export function Conversations() {
                       void openTerminal({
                         profile: p.name,
                         configDir: p.dir,
+                        isDefault: p.default,
                         cwd: current.cwd,
                         args: ["--resume", current.id],
                       });
@@ -189,6 +190,7 @@ export function Conversations() {
                       openTerminal({
                         profile: p.name,
                         configDir: p.dir,
+                        isDefault: p.default,
                         cwd: current.cwd,
                         args: ["--resume", current.id, "--fork-session"],
                       })

@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",
     "check": "npm run typecheck && npm test && npm run build:web",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "sidecar": "node scripts/build-sidecar.mjs"
   },
   "dependencies": {
     "@fontsource/atkinson-hyperlegible-mono": "^5.3.1",

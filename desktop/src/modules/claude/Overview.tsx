@@ -45,7 +45,13 @@ function Strip({
         <div className="flex gap-1">
           <Button
             size="sm"
-            onClick={() => openTerminal({ profile: profile.name, configDir: profile.dir })}
+            onClick={() =>
+              openTerminal({
+                profile: profile.name,
+                configDir: profile.dir,
+                isDefault: profile.default,
+              })
+            }
           >
             <TerminalSquare size={14} aria-hidden />
             Open
@@ -127,6 +133,7 @@ export function Overview() {
                 openTerminal({
                   profile: roomProfile.name,
                   configDir: roomProfile.dir,
+                  isDefault: roomProfile.default,
                   cwd: last?.cwd,
                   args: last ? ["--resume", last.id, "--fork-session"] : [],
                 })
@@ -185,6 +192,7 @@ export function Overview() {
                       openTerminal({
                         profile: p.name,
                         configDir: p.dir,
+                        isDefault: p.default,
                         cwd: s.cwd,
                         args: ["--resume", s.id],
                       })

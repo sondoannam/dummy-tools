@@ -170,7 +170,9 @@ export function Profiles() {
                 <div className="flex gap-1.5">
                   <Button
                     size="sm"
-                    onClick={() => openTerminal({ profile: p.name, configDir: p.dir })}
+                    onClick={() =>
+                      openTerminal({ profile: p.name, configDir: p.dir, isDefault: p.default })
+                    }
                   >
                     <LogIn size={14} aria-hidden />
                     {s?.loggedIn ? "Open" : "Sign in"}
