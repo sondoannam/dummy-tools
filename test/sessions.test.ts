@@ -10,6 +10,7 @@ import {
   projectDirName,
   readHead,
   type SessionInfo,
+  sessionDetail,
 } from "../src/claude/sessions";
 import type { ProfilesFile } from "../src/claude/store";
 
@@ -183,6 +184,38 @@ describe("listSessions", () => {
     planContinue(data, "alt", { cwd: work });
     expect(fs.readFileSync(file).equals(before)).toBe(true);
     expect(fs.statSync(file).mtimeMs).toBe(stat.mtimeMs);
+  });
+});
+
+describe("searching and reading one conversation", () => {
+  it("keeps conversations whose prompt, folder, branch or id holds every word", () => {
+    transcript(data.profiles.main.dir, work, ID(1), "Fix the login bug");
+    transcript(data.profiles.main.dir, path.join(root, "api"), ID(2), "add rate limits");
+    const found = (search: string) => listSessions(data, ["main"], { search }).map((s) => s.title);
+    expect(found("LOGIN fix")).toEqual(["Fix the login bug"]);
+    expect(found("proj")).toEqual(["Fix the login bug"]);
+    expect(found("feat/x").sort()).toEqual(["Fix the login bug", "add rate limits"]);
+    expect(found("22222222")).toEqual(["add rate limits"]);
+    expect(found("login limits")).toEqual([]);
+    expect(found("  ")).toHaveLength(2);
+  });
+
+  it("returns the first typed prompts of a conversation", () => {
+    const extra = ["second", "third"].map((text) =>
+      JSON.stringify({ type: "user", sessionId: ID(1), message: { role: "user", content: text } }),
+    );
+    transcript(data.profiles.main.dir, work, ID(1), "first", { extra });
+    expect(sessionDetail(data, "main", ID(1))).toEqual({
+      id: ID(1),
+      prompts: ["first", "second", "third"],
+    });
+  });
+
+  it("refuses an id that is not a conversation id instead of reading another path", () => {
+    transcript(data.profiles.main.dir, work, ID(1), "first");
+    expect(() => sessionDetail(data, "main", ID(2))).toThrow(/No conversation/);
+    expect(() => sessionDetail(data, "main", `../${ID(1)}`)).toThrow(/No conversation/);
+    expect(() => sessionDetail(data, "alt", ID(1))).toThrow(/No conversation/);
   });
 });
 

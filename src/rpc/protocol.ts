@@ -147,6 +147,8 @@ export interface Methods {
     params: { client?: string; protocol?: string };
     result: { protocol: string; core: string; standalone: boolean; platform: string };
   };
+  /** Start sending `changed` notifications; calling it again changes nothing. */
+  "app.watch": { params: Record<string, never>; result: { watching: number } };
   "claude.store": { params: Record<string, never>; result: StoreView };
   "claude.profiles.list": { params: Record<string, never>; result: { profiles: ProfileView[] } };
   "claude.profiles.add": {
@@ -172,8 +174,20 @@ export interface Methods {
   "claude.plan": { params: { profiles?: string[]; plugins?: boolean }; result: ApplyView };
   "claude.apply": { params: { profiles?: string[]; plugins?: boolean }; result: ApplyView };
   "claude.sessions.list": {
-    params: { profiles?: string[]; cwd?: string; offset?: number; limit?: number };
+    /** `search`: words that must all appear in the first prompt, folder, branch or id. */
+    params: {
+      profiles?: string[];
+      cwd?: string;
+      search?: string;
+      offset?: number;
+      limit?: number;
+    };
     result: { sessions: SessionView[]; total: number };
+  };
+  /** The first few prompts of one conversation; read-only. */
+  "claude.sessions.detail": {
+    params: { profile: string; id: string };
+    result: { id: string; prompts: string[] };
   };
   "claude.backups.list": { params: Record<string, never>; result: { backups: BackupView[] } };
   "claude.backups.restore": { params: { id: string }; result: RestoreView };
@@ -192,4 +206,6 @@ export type Method = keyof Methods;
 export interface Notifications {
   /** A progress line from a running operation. */
   log: { message: string; request?: number | string };
+  /** Files changed on disk; load the lists of that area again. */
+  changed: { area: "store" | "profiles" | "sessions" };
 }

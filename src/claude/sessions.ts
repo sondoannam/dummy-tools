@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { StoreError } from "./errors";
 import { getProfile, type ProfilesFile } from "./store";
 
 /**
@@ -103,9 +104,8 @@ interface Head {
   title?: string;
 }
 
-/** Read the start of a transcript for its id, working directory, branch and first prompt. */
-export function readHead(file: string): Head {
-  const head: Head = {};
+/** The parsed entries in the first HEAD_BYTES of a transcript; a cut last line is dropped. */
+function headEntries(file: string): Record<string, unknown>[] {
   let text: string;
   let read: number;
   const fd = fs.openSync(file, "r");
@@ -119,15 +119,23 @@ export function readHead(file: string): Head {
   const lines = text.split("\n");
   // The last line may be cut off by the read, unless the whole file fit
   if (read === HEAD_BYTES) lines.pop();
+  const out: Record<string, unknown>[] = [];
   for (const line of lines) {
     if (!line.trim()) continue;
-    let entry: Record<string, unknown>;
     try {
-      entry = JSON.parse(line);
+      const entry = JSON.parse(line);
+      if (entry && typeof entry === "object") out.push(entry);
     } catch {
-      continue;
+      // not a JSON line
     }
-    if (!entry || typeof entry !== "object") continue;
+  }
+  return out;
+}
+
+/** Read the start of a transcript for its id, working directory, branch and first prompt. */
+export function readHead(file: string): Head {
+  const head: Head = {};
+  for (const entry of headEntries(file)) {
     if (!head.id && typeof entry.sessionId === "string") head.id = entry.sessionId;
     if (!head.cwd && typeof entry.cwd === "string") head.cwd = entry.cwd;
     if (!head.branch && typeof entry.gitBranch === "string" && entry.gitBranch) {
@@ -177,6 +185,13 @@ function isAlive(pid: unknown): boolean {
 export interface ListOptions {
   /** Only conversations started in this directory. Omit for all directories. */
   cwd?: string;
+  /** Only conversations whose first prompt, folder, branch or id contains these words. */
+  search?: string;
+}
+
+function matchesSearch(s: SessionInfo, words: string[]): boolean {
+  const hay = `${s.title} ${s.cwd ?? ""} ${s.branch ?? ""} ${s.id}`.toLowerCase();
+  return words.every((w) => hay.includes(w));
 }
 
 /** Saved conversations of the named profiles, newest first. */
@@ -234,7 +249,45 @@ export function listSessions(
       }
     }
   }
-  return out.sort((a, b) => b.updated.getTime() - a.updated.getTime());
+  const words = (options.search ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const found = words.length ? out.filter((s) => matchesSearch(s, words)) : out;
+  return found.sort((a, b) => b.updated.getTime() - a.updated.getTime());
+}
+
+/** How many prompts `sessionDetail` returns at most. */
+const DETAIL_PROMPTS = 5;
+
+export interface SessionDetail {
+  id: string;
+  /** The first prompts typed in the conversation, in order, each on one line. */
+  prompts: string[];
+}
+
+/**
+ * The first prompts of one conversation, read from the start of its transcript.
+ * Like the list, it only reads; tool output and Claude's replies are skipped.
+ */
+export function sessionDetail(data: ProfilesFile, name: string, id: string): SessionDetail {
+  const profile = getProfile(data, name);
+  const missing = () => new StoreError("NOT_FOUND", `No conversation ${id} in profile "${name}"`);
+  // The id names the file; anything else could point outside projects/
+  if (!SESSION_FILE.test(`${id}.jsonl`)) throw missing();
+  const projects = path.join(profile.dir, "projects");
+  let dirs: string[];
+  try {
+    dirs = fs.readdirSync(projects);
+  } catch {
+    throw missing();
+  }
+  const file = dirs.map((d) => path.join(projects, d, `${id}.jsonl`)).find((f) => fs.existsSync(f));
+  if (!file) throw missing();
+  const prompts: string[] = [];
+  for (const entry of headEntries(file)) {
+    const typed = typedText(entry);
+    if (typed) prompts.push(oneLine(typed, 240));
+    if (prompts.length === DETAIL_PROMPTS) break;
+  }
+  return { id, prompts };
 }
 
 /** Pick a conversation by id or id prefix. */

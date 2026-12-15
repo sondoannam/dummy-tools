@@ -14,6 +14,8 @@ export interface CallContext {
   signal: AbortSignal;
   /** Send a notification to the client. */
   notify: (method: string, params: unknown) => void;
+  /** Run `fn` once the client has gone (stdin closed), e.g. to stop watching files. */
+  onClose: (fn: () => void) => void;
   id: RequestId;
 }
 
@@ -62,8 +64,11 @@ export function serve(
   const loaded = new Map<string, Promise<RpcModule>>();
   const running = new Map<RequestId, AbortController>();
   const pending = new Set<Promise<void>>();
+  const closers = new Set<() => void>();
+  let ended = false;
 
   const send = (message: unknown) => {
+    if (ended) return;
     output.write(`${JSON.stringify(message)}\n`);
   };
   const reply = (id: RequestId | null, result: unknown) => send({ jsonrpc: "2.0", id, result });
@@ -109,6 +114,7 @@ export function serve(
         id,
         signal: controller.signal,
         notify: (method, p) => send({ jsonrpc: "2.0", method, params: p }),
+        onClose: (fn) => closers.add(fn),
       });
       reply(id, result ?? null);
     } catch (error) {
@@ -166,6 +172,14 @@ export function serve(
     rl.on("line", onLine);
     rl.on("close", async () => {
       while (pending.size > 0) await Promise.all([...pending]);
+      ended = true;
+      for (const fn of closers) {
+        try {
+          fn();
+        } catch {
+          // cleanup that fails cannot be reported to a client that has gone
+        }
+      }
       resolve();
     });
   });

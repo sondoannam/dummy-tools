@@ -490,7 +490,16 @@ export function fixtureBridge(): Bridge {
     },
     "claude.sessions.list": (p) => {
       const profiles = p.profiles as string[] | undefined;
-      const rows = state.sessions.filter((s) => !profiles?.length || profiles.includes(s.profile));
+      const words = String(p.search ?? "")
+        .toLowerCase()
+        .split(/\s+/)
+        .filter(Boolean);
+      const rows = state.sessions.filter((s) => {
+        const hay = `${s.title} ${s.cwd ?? ""} ${s.branch ?? ""} ${s.id}`.toLowerCase();
+        return (
+          (!profiles?.length || profiles.includes(s.profile)) && words.every((w) => hay.includes(w))
+        );
+      });
       const offset = Number(p.offset ?? 0);
       const limit = Number(p.limit ?? 50);
       return { sessions: rows.slice(offset, offset + limit), total: rows.length };
@@ -507,6 +516,7 @@ export function fixtureBridge(): Bridge {
         ],
       };
     },
+    "app.watch": () => ({ watching: 0 }),
     "claude.backups.list": () => ({ backups: state.backups }),
     "claude.backups.restore": (p) => {
       const b = state.backups.find((x) => x.id === p.id);

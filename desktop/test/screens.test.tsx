@@ -51,9 +51,10 @@ describe("screens against the fixtures", () => {
     const list = await screen.findByRole("list", { name: "Conversations" });
     expect(within(list).getAllByRole("button").length).toBe(12);
     fireEvent.click(await screen.findByRole("button", { name: "side", pressed: false }));
-    expect(within(list).getAllByRole("button").length).toBe(3);
+    await waitFor(() => expect(within(list).getAllByRole("button").length).toBe(3));
     fireEvent.change(screen.getByLabelText("Search conversations"), { target: { value: "astro" } });
-    expect(within(list).getAllByRole("button").length).toBe(1);
+    await waitFor(() => expect(within(list).getAllByRole("button").length).toBe(1));
+    expect(await screen.findByText("1 conversations match")).toBeTruthy();
   });
 
   it("profiles can be added and removed", async () => {

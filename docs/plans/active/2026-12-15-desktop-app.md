@@ -453,7 +453,15 @@ before the large claude module depends on them.
       own copy), `claude.setup.matrix` and `claude.setup.toggle`, profile labels and
       the account a profile uses (decision 0007, proposed), wired into the Setup
       and Profiles screens. Waiting for CI and review.
-- [ ] M3 to M7.
+- [ ] M3 sessions: `claude.sessions.list` searches every word in the first
+      prompt, folder, branch and id; `claude.sessions.detail` returns the first
+      five typed prompts and refuses an id that is not a conversation file;
+      `app.watch` (`src/claude/watch.ts`) watches the store, each profile folder,
+      its `projects/` and `sessions/` and sends a debounced `changed {area}`;
+      the app asks for it at start and again after the core restarts, and reloads
+      the reads of that area. `usage/` joins the watch with M4. Waiting for CI
+      and review.
+- [ ] M4 to M7.
 
 ## Decisions
 

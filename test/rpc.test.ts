@@ -37,6 +37,7 @@ async function exchange(
 
 describe("rpc server", () => {
   let loads = 0;
+  const closed: string[] = [];
   const modules = {
     test: async (): Promise<RpcModule> => {
       loads++;
@@ -45,6 +46,10 @@ describe("rpc server", () => {
           "test.echo": (p) => p,
           "test.fail": () => {
             throw new Error("it broke");
+          },
+          "test.closing": (_p, call) => {
+            call.onClose(() => closed.push(String(call.id)));
+            return "ok";
           },
           "test.talk": (_p, call) => {
             call.notify("log", { message: "working", request: call.id });
@@ -56,6 +61,7 @@ describe("rpc server", () => {
   };
   beforeEach(() => {
     loads = 0;
+    closed.length = 0;
   });
   const req = (id: number | string, method: string, params?: unknown) =>
     JSON.stringify({ jsonrpc: "2.0", id, method, params });
@@ -119,6 +125,12 @@ describe("rpc server", () => {
     expect(out).toEqual([
       { jsonrpc: "2.0", id: 1, error: { code: ErrorCode.Cancelled, message: "Cancelled" } },
     ]);
+  });
+
+  it("runs cleanup once the client has gone", async () => {
+    const out = await exchange([req(1, "test.closing"), req(2, "test.closing")], modules);
+    expect(out.map((m) => m.result)).toEqual(["ok", "ok"]);
+    expect(closed).toEqual(["1", "2"]);
   });
 
   it("refuses an id that is still in use", async () => {
@@ -309,6 +321,40 @@ describe("dummie rpc (built)", () => {
     expect(page.sessions).toHaveLength(1);
     expect(page.sessions[0].id.startsWith("00000002")).toBe(true);
     expect(page.sessions[0].updated).toMatch(/^\d{4}-\d\d-\d\dT/);
+
+    const found = await client.result<{ total: number; sessions: { id: string }[] }>(
+      "claude.sessions.list",
+      { search: "number 3" },
+    );
+    expect(found.sessions.map((s) => s.id)).toEqual(["00000003-0000-0000-0000-000000000000"]);
+
+    const detail = await client.result<{ prompts: string[] }>("claude.sessions.detail", {
+      profile: "main",
+      id: "00000001-0000-0000-0000-000000000000",
+    });
+    expect(detail.prompts).toHaveLength(1);
+    expect(detail.prompts[0]).toMatch(/^prompt number 1 x+/);
+    const missing = await client.call("claude.sessions.detail", { profile: "main", id: "../x" });
+    expect(missing.error?.code).toBe(ErrorCode.NotFound);
+  });
+
+  it("sends a change notice while watching", async () => {
+    await client.result("claude.store", {});
+    const first = await client.result<{ watching: number }>("app.watch", {});
+    expect(first.watching).toBeGreaterThan(0);
+    expect(await client.result("app.watch", {})).toEqual(first);
+    const project = path.join(home, ".claude", "projects", "-work");
+    fs.mkdirSync(project, { recursive: true });
+    fs.writeFileSync(path.join(project, "a.jsonl"), "x\n");
+    const until = Date.now() + 5000;
+    while (!client.notes.some((n) => n.method === "changed")) {
+      if (Date.now() > until) throw new Error("no change notice");
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    expect(client.notes.find((n) => n.method === "changed")?.params).toMatchObject({
+      area: expect.stringMatching(/^(store|profiles|sessions)$/),
+    });
+    expect(await client.close()).toBe(0);
   });
 
   it("reads a folder tree for strucview", async () => {

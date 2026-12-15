@@ -1,26 +1,30 @@
 import { FolderOpen, GitBranch, Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { cableFor } from "@/lib/cables";
 import { ago, bytes, folder } from "@/lib/format";
 import { openTerminal, reveal } from "@/lib/os";
-import { useProfiles, useRpc } from "@/lib/queries";
+import { useProfiles, useRpc, useSettled } from "@/lib/queries";
 import { Button, Failure, Loading, Notice, PageHeader } from "@/shell/ui";
 
 export function Conversations() {
   const { profiles } = useProfiles();
-  const list = useRpc("claude.sessions.list", { limit: 200 });
   const [query, setQuery] = useState("");
   const [only, setOnly] = useState<string[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
-
-  const rows = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return (list.data?.sessions ?? []).filter(
-      (s) =>
-        (only.length === 0 || only.includes(s.profile)) &&
-        (!q || `${s.title} ${s.cwd ?? ""} ${s.branch ?? ""}`.toLowerCase().includes(q)),
-    );
-  }, [list.data, query, only]);
+  // The core filters, so a search covers every conversation and not only the first page
+  const search = useSettled(query.trim());
+  const list = useRpc(
+    "claude.sessions.list",
+    {
+      limit: 200,
+      ...(search ? { search } : {}),
+      ...(only.length ? { profiles: only } : {}),
+    },
+    true,
+    true,
+  );
+  const rows = list.data?.sessions ?? [];
+  const filtered = search !== "" || only.length > 0;
 
   const current = rows.find((s) => s.id === picked) ?? rows[0];
   const detail = useRpc(
@@ -40,7 +44,11 @@ export function Conversations() {
     <div className="flex h-full flex-col">
       <PageHeader
         title="Conversations"
-        detail={`${list.data?.total ?? 0} conversations across ${profiles.length} profiles`}
+        detail={
+          filtered
+            ? `${list.data?.total ?? 0} conversations match`
+            : `${list.data?.total ?? 0} conversations across ${profiles.length} profiles`
+        }
       />
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-6 py-3">
         <label className="flex h-8 w-72 items-center gap-2 rounded-md border border-line-strong px-2.5 focus-within:outline-2 focus-within:outline-focus">

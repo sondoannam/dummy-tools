@@ -30,13 +30,6 @@ export type {
   SetupMatrixView as SetupMatrix,
 } from "@core/rpc/protocol";
 
-/** M3: `claude.sessions.detail`. */
-export interface SessionDetail {
-  id: string;
-  prompts: string[];
-}
-
 export interface PlannedMethods {
   "usage.list": { params: Record<string, never>; result: { usage: UsageView[] } };
-  "claude.sessions.detail": { params: { profile: string; id: string }; result: SessionDetail };
 }
