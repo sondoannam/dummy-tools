@@ -173,7 +173,8 @@ fn which(program: &str, path: &str) -> Option<PathBuf> {
         .find(|file| file.is_file())
 }
 
-pub fn open(request: &TerminalRequest, path: &str) -> Result<(), String> {
+/// Refuse a request whose folders cannot be right before anything starts.
+pub fn check(request: &TerminalRequest) -> Result<(), String> {
     if !request.is_default && !Path::new(&request.config_dir).is_absolute() {
         return Err("The profile folder must be a full path.".into());
     }
@@ -182,6 +183,25 @@ pub fn open(request: &TerminalRequest, path: &str) -> Result<(), String> {
             return Err(format!("The folder {cwd} does not exist."));
         }
     }
+    Ok(())
+}
+
+/// The program and arguments for a tab inside the app: Claude Code for the profile,
+/// then the user's shell, so the tab stays open when Claude Code ends.
+#[cfg(unix)]
+pub fn embedded_argv(request: &TerminalRequest) -> Vec<String> {
+    shell_args(request)
+}
+
+#[cfg(windows)]
+pub fn embedded_argv(request: &TerminalRequest) -> Vec<String> {
+    let mut argv = vec!["powershell.exe".to_string()];
+    argv.extend(powershell_args(request));
+    argv
+}
+
+pub fn open(request: &TerminalRequest, path: &str) -> Result<(), String> {
+    check(request)?;
     let wanted = request.terminal.as_deref().unwrap_or("auto");
     let choices = available(path);
     let id = if wanted == "auto" {
@@ -329,11 +349,10 @@ fn launch(id: &str, request: &TerminalRequest) -> Command {
     c
 }
 
+/// PowerShell arguments that run Claude Code for the profile and keep the shell open.
 #[cfg(windows)]
-fn launch(id: &str, request: &TerminalRequest) -> Command {
+fn powershell_args(request: &TerminalRequest) -> Vec<String> {
     use base64::Engine;
-    use std::os::windows::process::CommandExt;
-    const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
 
     let ps = |s: &str| format!("'{}'", s.replace('\'', "''"));
     let mut script = String::new();
@@ -356,15 +375,27 @@ fn launch(id: &str, request: &TerminalRequest) -> Command {
     // -EncodedCommand takes UTF-16LE in base64, so no quoting survives to cmd or wt.
     let utf16: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
     let encoded = base64::engine::general_purpose::STANDARD.encode(utf16);
-    let ps_args = ["-NoExit", "-NoLogo", "-EncodedCommand", encoded.as_str()];
+    vec![
+        "-NoExit".into(),
+        "-NoLogo".into(),
+        "-EncodedCommand".into(),
+        encoded,
+    ]
+}
 
+#[cfg(windows)]
+fn launch(id: &str, request: &TerminalRequest) -> Command {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
+
+    let ps_args = powershell_args(request);
     if id == "windows-terminal" {
         let mut c = Command::new("wt.exe");
-        c.args(["new-tab", "powershell.exe"]).args(ps_args);
+        c.args(["new-tab", "powershell.exe"]).args(&ps_args);
         c
     } else {
         let mut c = Command::new("powershell.exe");
-        c.args(ps_args).creation_flags(CREATE_NEW_CONSOLE);
+        c.args(&ps_args).creation_flags(CREATE_NEW_CONSOLE);
         c
     }
 }

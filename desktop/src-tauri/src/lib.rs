@@ -5,6 +5,7 @@
 //! show a file, and run the menu bar popover.
 
 mod env;
+mod pty;
 mod shell;
 mod sidecar;
 mod terminal;
@@ -20,7 +21,9 @@ use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_positioner::{Position, WindowExt};
 
+use pty::{PtyEvent, Ptys};
 use sidecar::{Core, RpcError};
+use tauri::ipc::Channel;
 
 /// The argument the login item starts the app with, so it opens in the menu bar only.
 const HIDDEN: &str = "--hidden";
@@ -43,6 +46,33 @@ fn open_terminal(
     path: State<'_, SearchPath>,
 ) -> Result<(), String> {
     terminal::open(&request, &path.0)
+}
+
+#[tauri::command]
+fn pty_open(
+    request: terminal::TerminalRequest,
+    cols: u16,
+    rows: u16,
+    on_event: Channel<PtyEvent>,
+    ptys: State<'_, Arc<Ptys>>,
+    path: State<'_, SearchPath>,
+) -> Result<u32, String> {
+    ptys.open(&request, &path.0, cols, rows, on_event)
+}
+
+#[tauri::command]
+fn pty_write(id: u32, data: String, ptys: State<'_, Arc<Ptys>>) -> Result<(), String> {
+    ptys.write(id, &data)
+}
+
+#[tauri::command]
+fn pty_resize(id: u32, cols: u16, rows: u16, ptys: State<'_, Arc<Ptys>>) -> Result<(), String> {
+    ptys.resize(id, cols, rows)
+}
+
+#[tauri::command]
+fn pty_kill(id: u32, ptys: State<'_, Arc<Ptys>>) {
+    ptys.kill(id);
 }
 
 #[tauri::command]
@@ -218,8 +248,10 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
 
 /// `DUMMIE_SMOKE=1`: ask the core a few things, print the answers, and quit.
 /// CI runs the built app this way to check that the sidecar starts and answers.
-fn smoke(app: AppHandle, core: Arc<Core>) {
+fn smoke(app: AppHandle, core: Arc<Core>, ptys: Arc<Ptys>, path: String) {
     tauri::async_runtime::spawn(async move {
+        let pty_ok = smoke_pty(&ptys, &path).await;
+        println!("pty: {}", if pty_ok { "ok" } else { "no output" });
         let cwd = std::env::current_dir().unwrap_or_default();
         let calls = [
             ("app.hello", serde_json::json!({ "client": "smoke" })),
@@ -249,13 +281,64 @@ fn smoke(app: AppHandle, core: Arc<Core>) {
                 }
             }
         }
-        app.exit(if ok { 0 } else { 1 });
+        app.exit(if ok && pty_ok { 0 } else { 1 });
     });
+}
+
+/// Start a tab that runs `echo` in place of Claude Code and wait for its words.
+async fn smoke_pty(ptys: &Ptys, path: &str) -> bool {
+    use tauri::ipc::InvokeResponseBody;
+    let seen = Arc::new(std::sync::Mutex::new(String::new()));
+    let sink = Arc::clone(&seen);
+    let channel: Channel<PtyEvent> = Channel::new(move |body| {
+        if let InvokeResponseBody::Json(json) = body {
+            sink.lock().unwrap().push_str(&json);
+        }
+        Ok(())
+    });
+    let request: terminal::TerminalRequest = match serde_json::from_value(serde_json::json!({
+        "configDir": "",
+        "isDefault": true,
+        "args": ["dummie-pty-ok"],
+        "claude": "echo",
+    })) {
+        Ok(r) => r,
+        Err(_) => return false,
+    };
+    let id = match ptys.open(&request, path, 80, 24, channel) {
+        Ok(id) => id,
+        Err(error) => {
+            println!("pty: could not start: {error}");
+            return false;
+        }
+    };
+    let mut ok = false;
+    for _ in 0..100 {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        let text = seen.lock().unwrap().clone();
+        // Output arrives base64 in pieces: decode what came and look for the words.
+        let decoded: String = text
+            .split("\"data\":\"")
+            .skip(1)
+            .filter_map(|part| part.split('"').next())
+            .filter_map(|b64| {
+                base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64).ok()
+            })
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+            .collect();
+        if decoded.contains("dummie-pty-ok") {
+            ok = true;
+            break;
+        }
+    }
+    ptys.kill(id);
+    ok
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let core = Arc::new(Core::default());
+    let ptys = Arc::new(Ptys::default());
 
     let mut builder = tauri::Builder::default();
     // A second launch (from the Dock, a shortcut or login) shows the app already running.
@@ -276,6 +359,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_positioner::init())
         .manage(Arc::clone(&core))
+        .manage(Arc::clone(&ptys))
         .setup(|app| {
             let handle = app.handle().clone();
             let core = Arc::clone(app.state::<Arc<Core>>().inner());
@@ -286,7 +370,7 @@ pub fn run() {
             core.supervise(
                 handle.clone(),
                 vec![
-                    ("PATH".into(), path),
+                    ("PATH".into(), path.clone()),
                     ("DUMMIE_CLIENT".into(), "desktop".into()),
                 ],
             );
@@ -299,7 +383,8 @@ pub fn run() {
                 show_main(&handle);
             }
             if smoking {
-                smoke(handle, core);
+                let ptys = Arc::clone(app.state::<Arc<Ptys>>().inner());
+                smoke(handle, core, ptys, path);
             }
             Ok(())
         })
@@ -326,13 +411,20 @@ pub fn run() {
             set_menu_bar_only,
             set_start_at_login,
             notify,
-            set_tray_summary
+            set_tray_summary,
+            pty_open,
+            pty_write,
+            pty_resize,
+            pty_kill
         ])
         .build(tauri::generate_context!())
         .expect("error while building the dummie app");
 
     app.run(move |_app, event| match event {
-        RunEvent::Exit => core.stop(),
+        RunEvent::Exit => {
+            ptys.kill_all();
+            core.stop();
+        }
         // A click on the Dock icon brings back a hidden main window.
         #[cfg(target_os = "macos")]
         RunEvent::Reopen {
