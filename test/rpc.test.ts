@@ -283,6 +283,39 @@ describe("dummie rpc (built)", () => {
     expect(page.sessions[0].updated).toMatch(/^\d{4}-\d\d-\d\dT/);
   });
 
+  it("reads a folder tree for strucview", async () => {
+    const dir = path.join(home, "proj");
+    fs.mkdirSync(path.join(dir, "src", "lib"), { recursive: true });
+    fs.mkdirSync(path.join(dir, "node_modules", "x"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "src", "lib", "a.ts"), "");
+    fs.writeFileSync(path.join(dir, "README.md"), "");
+    const res = (await client.result("strucview.tree", { dir, level: 2 })) as {
+      output: string;
+      entries: number;
+    };
+    expect(res.output.split("\n")).toEqual([
+      "proj",
+      "├── src",
+      "│   └── lib",
+      "│       └── [...]",
+      "└── README.md",
+    ]);
+    expect(res.entries).toBe(3);
+    const all = (await client.result("strucview.tree", { dir, level: "all", format: "md" })) as {
+      output: string;
+    };
+    expect(all.output).toContain("a.ts");
+    expect(all.output.startsWith("```text")).toBe(true);
+    const fromHome = (await client.result("strucview.tree", { dir: "~/proj", level: 1 })) as {
+      output: string;
+    };
+    expect(fromHome.output.split("\n")[0]).toBe("proj");
+    const bad = await client.call("strucview.tree", { dir, level: -1 });
+    expect(bad.error?.code).toBe(ErrorCode.InvalidParams);
+    const missing = await client.call("strucview.tree", { dir: path.join(home, "nope") });
+    expect(missing.error?.code).toBe(ErrorCode.Failed);
+  });
+
   it("maps refusals to error codes", async () => {
     const bad = await client.call("claude.profiles.add", { name: 5 });
     expect(bad.error?.code).toBe(ErrorCode.InvalidParams);

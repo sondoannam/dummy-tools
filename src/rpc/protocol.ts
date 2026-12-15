@@ -4,6 +4,8 @@
  * checked against one definition. Params are validated by hand in the server.
  */
 
+import type { TreeFormat, TreeNode } from "../types";
+
 /** A client refuses to work with a server whose major version differs from its own. */
 export const PROTOCOL_VERSION = "1.0.0";
 
@@ -93,6 +95,25 @@ export interface StoreView {
   legacy: string[];
 }
 
+export interface TreeView {
+  tree: TreeNode;
+  /** The tree in the asked format, as the CLI prints it. */
+  output: string;
+  /** Folders and files in the tree, the root not counted. */
+  entries: number;
+}
+
+export interface StrucviewParams {
+  dir: string;
+  /** How many levels to read; "all" reads everything. Default: the config file, else 3. */
+  level?: number | "all";
+  /** Folder names or paths relative to `dir`, skipped on top of the defaults and the config. */
+  skip?: string[];
+  gitignore?: boolean;
+  dirsOnly?: boolean;
+  format?: TreeFormat;
+}
+
 /** Every method: its params and its result. */
 export interface Methods {
   "app.hello": {
@@ -120,6 +141,7 @@ export interface Methods {
   };
   "claude.backups.list": { params: Record<string, never>; result: { backups: BackupView[] } };
   "claude.backups.restore": { params: { id: string }; result: RestoreView };
+  "strucview.tree": { params: StrucviewParams; result: TreeView };
 }
 
 export type Method = keyof Methods;

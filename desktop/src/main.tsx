@@ -1,0 +1,40 @@
+import "@fontsource/atkinson-hyperlegible-next/400.css";
+import "@fontsource/atkinson-hyperlegible-next/600.css";
+import "@fontsource/atkinson-hyperlegible-next/700.css";
+import "@fontsource/atkinson-hyperlegible-mono/400.css";
+import "./styles.css";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { RouterProvider } from "@tanstack/react-router";
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { inTauri } from "./lib/rpc";
+import { makeRouter } from "./router";
+import { applyTheme, useUi } from "./shell/store";
+
+const client = new QueryClient({
+  defaultOptions: { queries: { staleTime: 10_000, retry: false, refetchOnWindowFocus: true } },
+});
+const router = makeRouter(
+  location.hash.startsWith("#") && location.hash.length > 1 ? `/${location.hash.slice(1)}` : "/",
+);
+applyTheme(useUi.getState().theme);
+
+// The browser preview keeps its place in memory; mirror it as a plain #name so a
+// view can be reloaded or sent as a link.
+if (!inTauri()) {
+  router.subscribe("onResolved", ({ toLocation }) => {
+    const name = toLocation.pathname.replace(/^\//, "");
+    history.replaceState(null, "", name ? `#${name}` : location.pathname + location.search);
+  });
+}
+
+const el = document.getElementById("root");
+if (el) {
+  createRoot(el).render(
+    <StrictMode>
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </StrictMode>,
+  );
+}

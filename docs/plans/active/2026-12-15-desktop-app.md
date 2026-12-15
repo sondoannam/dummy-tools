@@ -4,7 +4,7 @@ Date: 2026-12-15
 
 ## Status
 
-Active. The owner approved the plan on 2026-12-15; M0 is in progress.
+Active. The owner approved the plan on 2026-12-15; M0 is done and M1 is in progress.
 
 ## Outcome
 
@@ -440,7 +440,15 @@ before the large claude module depends on them.
       (CI job `legacy-store`) proving that 2.1.1 from npm cannot change the
       schema 2 store. The migration test with an excluded skill follows with
       selective sharing (M2).
-- [ ] M1 to M7.
+- [x] UI prototype on sample data (published for the owner's review on 2026-12-15):
+      all M1 to M6 screens and the menu bar popover, run in a browser against
+      `desktop/src/lib/fixtures.ts`.
+- [ ] M1 app shell: `desktop/` with the Tauri shell (sidecar supervised with
+      restart and backoff, PATH from the login shell, tray and popover, external
+      terminals, `strucview.tree` in the core), `scripts/build-sidecar.mjs`, and
+      `desktop.yml` building and starting the app on three OSes. Waiting for CI
+      and the owner's notes on the prototype.
+- [ ] M2 to M7.
 
 ## Decisions
 
@@ -454,6 +462,8 @@ before the large claude module depends on them.
   terminal and are much smaller; the embedded tabs come in M6.
 - 2026-12-15: Selective sharing belongs in the core, not the app, so the CLI and
   the app agree on what a profile shares.
+- 2026-12-15: The shell starts the sidecar from Rust, so the pages get no shell
+  permission at all; they reach the core only through the `rpc` command.
 - 2026-12-15: One universal macOS build on the Intel runner instead of two builds.
 - 2026-12-15: The app has its own version and tags; it bundles the sidecar of the
   same commit, so the protocol only has to match within one release.

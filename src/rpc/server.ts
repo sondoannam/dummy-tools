@@ -37,6 +37,7 @@ export class RpcError extends Error {
 const MODULES: Record<string, () => Promise<RpcModule>> = {
   app: () => import("./modules/app"),
   claude: () => import("./modules/claude"),
+  strucview: () => import("./modules/strucview"),
 };
 
 interface Request {

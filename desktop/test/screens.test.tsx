@@ -1,0 +1,93 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { RouterProvider } from "@tanstack/react-router";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { makeRouter } from "@/router";
+
+beforeAll(() => {
+  // jsdom has no matchMedia; the theme code asks for it.
+  window.matchMedia ??= ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  })) as unknown as typeof window.matchMedia;
+});
+
+afterEach(cleanup);
+
+function show(path: string) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const router = makeRouter(path);
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+describe("screens against the fixtures", () => {
+  it("overview shows every profile and suggests where to continue", async () => {
+    show("/");
+    expect(await screen.findByRole("region", { name: "Profile work" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Profile main" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Continue in side" })).toBeTruthy();
+    expect(
+      await screen.findByText("Fix the login redirect loop after SSO", { selector: "span" }),
+    ).toBeTruthy();
+  });
+
+  it("setup shows the matrix and what Apply would change", async () => {
+    show("/setup");
+    expect(await screen.findByText("postgres-local")).toBeTruthy();
+    const apply = await screen.findByRole("button", { name: /^Apply \d+ changes$/ });
+    fireEvent.click(apply);
+    expect(await screen.findByRole("button", { name: "Everything is in step" })).toBeTruthy();
+  });
+
+  it("conversations filter by profile and search", async () => {
+    show("/conversations");
+    const list = await screen.findByRole("list", { name: "Conversations" });
+    expect(within(list).getAllByRole("button").length).toBe(12);
+    fireEvent.click(await screen.findByRole("button", { name: "side", pressed: false }));
+    expect(within(list).getAllByRole("button").length).toBe(3);
+    fireEvent.change(screen.getByLabelText("Search conversations"), { target: { value: "astro" } });
+    expect(within(list).getAllByRole("button").length).toBe(1);
+  });
+
+  it("profiles can be added and removed", async () => {
+    show("/profiles");
+    fireEvent.click(await screen.findByRole("button", { name: "Add profile" }));
+    fireEvent.change(screen.getByPlaceholderText("work"), { target: { value: "lab" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add profile" }));
+    expect(await screen.findByText("lab")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove lab" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove lab" }));
+    await waitFor(() => expect(screen.queryByText("lab")).toBeNull());
+  });
+
+  it("strucview shows a tree and its entry count", async () => {
+    show("/strucview");
+    expect(await screen.findByText(/entries$/)).toBeTruthy();
+    expect(document.querySelector("pre")?.textContent).toContain("├── desktop");
+  });
+
+  it("usage, backups, terminals, settings and the menu bar render", async () => {
+    for (const [path, text] of [
+      ["/usage", "Alerts"],
+      ["/backups", /^Before a restore/],
+      [
+        "/terminals",
+        "Embedded terminals arrive in a later version. Until then, Open and Resume use your own terminal app.",
+      ],
+      ["/settings", "Theme"],
+      ["/menu-bar", "Open dummie"],
+    ] as const) {
+      show(path);
+      expect(await screen.findAllByText(text)).not.toHaveLength(0);
+      cleanup();
+    }
+  });
+});

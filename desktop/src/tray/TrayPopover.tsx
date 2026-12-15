@@ -1,0 +1,94 @@
+import { cableFor } from "@/lib/cables";
+import { ago, clock } from "@/lib/format";
+import { openTerminal } from "@/lib/os";
+import { useProfiles, useRpc } from "@/lib/queries";
+import { Button, Meter } from "@/shell/ui";
+
+/** The menu bar popover: every profile's two limits, and the way back to work. */
+export function TrayPopover({ onOpenApp }: { onOpenApp?: () => void }) {
+  const { profiles } = useProfiles();
+  const usage = useRpc("usage.list", {});
+  const sessions = useRpc("claude.sessions.list", { limit: 1 });
+  const last = sessions.data?.sessions[0];
+  const rows = usage.data?.usage ?? [];
+  const room = [...rows].sort((a, b) => (a.fiveHour?.used ?? 100) - (b.fiveHour?.used ?? 100))[0];
+  const roomProfile = profiles.find((p) => p.name === room?.profile);
+  const lastHot = rows.find((u) => u.profile === last?.profile && (u.fiveHour?.used ?? 0) >= 85);
+
+  return (
+    <div className="w-[340px] overflow-hidden rounded-xl border border-line-strong bg-pane text-[13px] shadow-[0_16px_40px_rgba(0,0,0,0.22)]">
+      <ul className="divide-y divide-line">
+        {profiles.map((p) => {
+          const u = rows.find((x) => x.profile === p.name);
+          const five = u?.fiveHour?.used ?? null;
+          const week = u?.week?.used ?? null;
+          return (
+            <li key={p.name} className="px-3.5 py-2.5">
+              <div className="mb-1.5 flex items-center gap-2">
+                <span
+                  aria-hidden
+                  className="size-2 rounded-full"
+                  style={{ background: cableFor(p.name, profiles) }}
+                />
+                <span className="font-semibold">{p.name}</span>
+                <span className="truncate text-ink-3">{p.label}</span>
+                {u?.fiveHour && five !== null && five >= 75 ? (
+                  <span className="ml-auto text-ink-2">resets {clock(u.fiveHour.resets)}</span>
+                ) : null}
+              </div>
+              <div className="grid grid-cols-[3.2rem_minmax(0,1fr)_2.6rem] items-center gap-x-2 gap-y-1">
+                <span className="text-ink-3">5 hours</span>
+                <Meter value={five} height={6} label={`${p.name} 5-hour limit used`} />
+                <span
+                  className={`text-right font-semibold ${five !== null && five >= 90 ? "text-hot" : ""}`}
+                >
+                  {five === null ? "–" : `${five}%`}
+                </span>
+                <span className="text-ink-3">Week</span>
+                <Meter value={week} height={6} label={`${p.name} weekly limit used`} />
+                <span className="text-right font-semibold">{week === null ? "–" : `${week}%`}</span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {last ? (
+        <div className="border-t border-line bg-raised px-3.5 py-2.5">
+          <p className="truncate">
+            <span className="text-ink-3">Last: </span>
+            <span className="font-semibold">{last.title}</span>
+          </p>
+          <p className="text-ink-3">
+            {last.profile}, {ago(last.updated)}
+          </p>
+          {lastHot && roomProfile && roomProfile.name !== last.profile ? (
+            <Button
+              size="sm"
+              variant="primary"
+              className="mt-2 w-full"
+              onClick={() =>
+                openTerminal({
+                  profile: roomProfile.name,
+                  configDir: roomProfile.dir,
+                  isDefault: roomProfile.default,
+                  cwd: last.cwd,
+                  args: ["--resume", last.id, "--fork-session"],
+                })
+              }
+            >
+              Continue in {roomProfile.name}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="flex justify-between border-t border-line px-1.5 py-1.5">
+        <Button size="sm" variant="quiet" onClick={onOpenApp}>
+          Open dummie
+        </Button>
+        <Button size="sm" variant="quiet">
+          Quit
+        </Button>
+      </div>
+    </div>
+  );
+}

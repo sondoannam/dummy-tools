@@ -63,7 +63,8 @@ for (const target of targets) {
       "--outfile",
       outfile,
     ],
-    { stdio: "inherit", cwd: root, shell: process.platform === "win32" },
+    // No shell: on Windows cmd would strip the quotes the --define values need.
+    { stdio: "inherit", cwd: root },
   );
   const mb = (fs.statSync(outfile).size / 1024 / 1024).toFixed(1);
   console.log(`  ${mb} MB`);
