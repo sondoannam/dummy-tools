@@ -32,3 +32,32 @@ describe("openTerminal in the browser preview", () => {
     expect(localStorage.getItem("dummie.claudePath")).toBe("/opt/bin/claude");
   });
 });
+
+describe("themes", () => {
+  it("sets the palette and the light or dark mode on the page", async () => {
+    const { applyTheme, THEMES } = await import("@/shell/store");
+    window.matchMedia ??= ((query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    })) as unknown as typeof window.matchMedia;
+    for (const t of THEMES.filter((t) => t.id !== "system")) {
+      applyTheme(t.id);
+      expect(document.documentElement.dataset.theme).toBe(t.id);
+      expect(document.documentElement.dataset.mode).toBe(t.mode);
+    }
+    applyTheme("system");
+    expect(document.documentElement.dataset.theme).toBe("light");
+  });
+
+  it("gives every named theme its own colours", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const css = fs.readFileSync(path.join(process.cwd(), "src", "styles.css"), "utf8");
+    const { THEMES } = await import("@/shell/store");
+    for (const t of THEMES.filter((t) => !["system", "light"].includes(t.id))) {
+      expect(css, t.id).toContain(`:root[data-theme="${t.id}"]`);
+    }
+  });
+});

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { listTerminals } from "@/lib/os";
 import { useRpc } from "@/lib/queries";
-import { type Theme, useUi } from "./store";
+import { THEMES, type Theme, useUi } from "./store";
 import { PageHeader } from "./ui";
 
 function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
@@ -42,9 +42,11 @@ export function Settings() {
             value={theme}
             onChange={(e) => setTheme(e.target.value as Theme)}
           >
-            <option value="system">Same as the system</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
+            {THEMES.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
           </select>
         </Row>
         <Row title="Terminal" hint="Where Open and Resume start Claude Code.">

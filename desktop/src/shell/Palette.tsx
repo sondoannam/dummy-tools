@@ -2,12 +2,13 @@ import { useNavigate } from "@tanstack/react-router";
 import { Command } from "cmdk";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { modules } from "@/modules";
-import { useUi } from "./store";
+import { THEMES, useUi } from "./store";
 
 /** Every screen and every action of every module, a keystroke away. */
 export function Palette() {
   const open = useUi((s) => s.paletteOpen);
   const setOpen = useUi((s) => s.setPaletteOpen);
+  const theme = useUi((s) => s.theme);
   const setTheme = useUi((s) => s.setTheme);
   const navigate = useNavigate();
   const go = (path: string) => void navigate({ to: path });
@@ -71,30 +72,26 @@ export function Palette() {
             <span className="w-4" aria-hidden />
             Settings
           </Command.Item>
-          <Command.Item
-            value="Use the light theme"
-            onSelect={run(() => setTheme("light"))}
-            className={item}
-          >
-            <Sun size={16} aria-hidden />
-            Use the light theme
-          </Command.Item>
-          <Command.Item
-            value="Use the dark theme"
-            onSelect={run(() => setTheme("dark"))}
-            className={item}
-          >
-            <Moon size={16} aria-hidden />
-            Use the dark theme
-          </Command.Item>
-          <Command.Item
-            value="Follow the system theme"
-            onSelect={run(() => setTheme("system"))}
-            className={item}
-          >
-            <Monitor size={16} aria-hidden />
-            Follow the system theme
-          </Command.Item>
+        </Command.Group>
+        <Command.Group heading="Theme" className={group}>
+          {THEMES.map((t) => {
+            const Icon = t.mode === null ? Monitor : t.mode === "dark" ? Moon : Sun;
+            const label = t.id === "system" ? "Follow the system theme" : `Use the ${t.name} theme`;
+            return (
+              <Command.Item
+                key={t.id}
+                value={label}
+                onSelect={run(() => setTheme(t.id))}
+                className={item}
+              >
+                <Icon size={16} aria-hidden />
+                {label}
+                {theme === t.id ? (
+                  <span className="ml-auto text-[12px] text-ink-3">Current</span>
+                ) : null}
+              </Command.Item>
+            );
+          })}
         </Command.Group>
       </Command.List>
     </Command.Dialog>

@@ -1,6 +1,19 @@
 import { create } from "zustand";
 
-export type Theme = "system" | "light" | "dark";
+/** Colour themes. "system" follows the OS between light and dark. */
+export const THEMES = [
+  { id: "system", name: "Same as the system", mode: null },
+  { id: "light", name: "Light", mode: "light" },
+  { id: "dark", name: "Dark", mode: "dark" },
+  { id: "graphite", name: "Graphite", mode: "dark" },
+  { id: "studio", name: "Studio", mode: "dark" },
+  { id: "paper", name: "Paper", mode: "light" },
+  { id: "contrast", name: "High contrast", mode: "dark" },
+] as const;
+
+export type Theme = (typeof THEMES)[number]["id"];
+
+const isTheme = (value: string | null): value is Theme => THEMES.some((t) => t.id === value);
 
 interface Toast {
   id: number;
@@ -43,7 +56,7 @@ function save(key: string, value: string): void {
 
 function savedTheme(): Theme {
   const t = load("theme");
-  return t === "light" || t === "dark" ? t : "system";
+  return isTheme(t) ? t : "system";
 }
 
 let next = 1;
@@ -86,12 +99,24 @@ const hostTheme =
 export function applyTheme(theme: Theme): () => void {
   const media = window.matchMedia("(prefers-color-scheme: dark)");
   const set = () => {
-    const system =
+    const systemDark =
       hostTheme === "dark" || hostTheme === "light" ? hostTheme === "dark" : media.matches;
-    const dark = theme === "dark" || (theme === "system" && system);
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    const name = theme === "system" ? (systemDark ? "dark" : "light") : theme;
+    const mode = THEMES.find((t) => t.id === name)?.mode ?? "light";
+    document.documentElement.dataset.theme = name;
+    document.documentElement.dataset.mode = mode;
   };
   set();
   media.addEventListener("change", set);
   return () => media.removeEventListener("change", set);
+}
+
+// The main window and the menu bar popover are separate pages: keep their themes in step.
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key === "dummie.theme" && isTheme(event.newValue)) {
+      useUi.setState({ theme: event.newValue });
+      applyTheme(event.newValue);
+    }
+  });
 }

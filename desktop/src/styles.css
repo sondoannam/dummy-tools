@@ -6,7 +6,7 @@
  * limit fills up. See docs/design/desktop-ui.md.
  */
 
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));
 
 :root {
   color-scheme: light;
@@ -58,6 +58,114 @@
   --cable-4: #86c95c;
   --cable-5: #a68bff;
   --cable-6: #9aa6b2;
+}
+
+/* Graphite: a quieter dark with warm greys. */
+:root[data-theme="graphite"] {
+  color-scheme: dark;
+  --sidebar: #1f2022;
+  --pane: #262729;
+  --raised: #2c2d30;
+  --line: #36383b;
+  --line-strong: #45474b;
+  --ink: #e4e2de;
+  --ink-2: #a8a6a2;
+  --ink-3: #7d7b78;
+  --hover: #2e3033;
+  --press: #36383c;
+  --focus: #9db4ff;
+  --seg-off: #34363a;
+  --seg-on: #d6d3cd;
+  --seg-warn: #e8a33a;
+  --seg-hot: #ef6a5a;
+  --good: #7cc48d;
+  --cable-1: #6c9bff;
+  --cable-2: #2fc4c4;
+  --cable-3: #ef6db3;
+  --cable-4: #86c95c;
+  --cable-5: #a68bff;
+  --cable-6: #9aa6b2;
+}
+
+/* Studio: the dark teal of a hardware panel, with green LEDs. */
+:root[data-theme="studio"] {
+  color-scheme: dark;
+  --sidebar: #0c1517;
+  --pane: #101c1f;
+  --raised: #152427;
+  --line: #1f3236;
+  --line-strong: #2b4448;
+  --ink: #e6efe9;
+  --ink-2: #9fb6b1;
+  --ink-3: #6f8a86;
+  --hover: #17282b;
+  --press: #1e3337;
+  --focus: #5fd3c4;
+  --seg-off: #1c2e31;
+  --seg-on: #7fe0b0;
+  --seg-warn: #f3b33d;
+  --seg-hot: #ff5f52;
+  --good: #7fe0b0;
+  --cable-1: #6ea8ff;
+  --cable-2: #3fd0c9;
+  --cable-3: #ff7ab8;
+  --cable-4: #9bd46a;
+  --cable-5: #b394ff;
+  --cable-6: #a3b4b8;
+}
+
+/* Paper: a warm light theme for long reading. */
+:root[data-theme="paper"] {
+  color-scheme: light;
+  --sidebar: #ece7dc;
+  --pane: #faf7f0;
+  --raised: #f3eee3;
+  --line: #ddd5c5;
+  --line-strong: #c9bfac;
+  --ink: #2a2620;
+  --ink-2: #5f574b;
+  --ink-3: #8a8173;
+  --hover: #efe9dc;
+  --press: #e5ddcc;
+  --focus: #2d5bd0;
+  --seg-off: #e3dbca;
+  --seg-on: #3d372e;
+  --seg-warn: #b87400;
+  --seg-hot: #c4362a;
+  --good: #3a7a3c;
+  --cable-1: #2f64d6;
+  --cable-2: #0d827f;
+  --cable-3: #b42e74;
+  --cable-4: #4a8423;
+  --cable-5: #6b49cf;
+  --cable-6: #6c6a63;
+}
+
+/* High contrast: white on black, strong lines, yellow focus. */
+:root[data-theme="contrast"] {
+  color-scheme: dark;
+  --sidebar: #000000;
+  --pane: #000000;
+  --raised: #0a0a0a;
+  --line: #8a8a8a;
+  --line-strong: #ffffff;
+  --ink: #ffffff;
+  --ink-2: #e6e6e6;
+  --ink-3: #c8c8c8;
+  --hover: #1a1a1a;
+  --press: #2a2a2a;
+  --focus: #ffd400;
+  --seg-off: #333333;
+  --seg-on: #ffffff;
+  --seg-warn: #ffb000;
+  --seg-hot: #ff4d4d;
+  --good: #4dff88;
+  --cable-1: #66a3ff;
+  --cable-2: #00e0e0;
+  --cable-3: #ff6ec7;
+  --cable-4: #8cff4d;
+  --cable-5: #b799ff;
+  --cable-6: #cfd8e0;
 }
 
 @theme inline {
