@@ -1,7 +1,7 @@
 import * as path from "node:path";
 import { realClaudeCli } from "../../claude/cli";
 import * as ops from "../../claude/ops";
-import { listSessions } from "../../claude/sessions";
+import { listSessions, sessionDetail } from "../../claude/sessions";
 import { accountOf, setupMatrix } from "../../claude/setup";
 import { legacyLeftovers, loadProfiles, type Profile, storeHome } from "../../claude/store";
 import type { ApplyView, Methods, ProfileExtraView, ProfileView } from "../protocol";
@@ -126,9 +126,10 @@ export const methods: RpcModule["methods"] = {
     const data = loadProfiles(storeHome());
     const names = params.optStrings(p, "profiles") ?? Object.keys(data.profiles);
     const cwd = params.optString(p, "cwd");
+    const search = params.optString(p, "search");
     const offset = params.optInt(p, "offset", 0) ?? 0;
     const limit = params.optInt(p, "limit", 1) ?? 50;
-    const all = listSessions(data, names, cwd ? { cwd } : {});
+    const all = listSessions(data, names, { cwd, search });
     return {
       total: all.length,
       sessions: all.slice(offset, offset + limit).map((s) => ({
@@ -136,6 +137,15 @@ export const methods: RpcModule["methods"] = {
         updated: s.updated.toISOString(),
       })),
     };
+  },
+
+  "claude.sessions.detail": (raw): Result<"claude.sessions.detail"> => {
+    const p = params.object(raw);
+    return sessionDetail(
+      loadProfiles(storeHome()),
+      params.string(p, "profile"),
+      params.string(p, "id"),
+    );
   },
 
   "claude.backups.list": (_p, call): Result<"claude.backups.list"> => ({
