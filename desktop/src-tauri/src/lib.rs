@@ -336,6 +336,7 @@ async fn smoke_pty(ptys: &Ptys, path: &str) -> bool {
         }
     };
     let mut ok = false;
+    let mut answered = false;
     for _ in 0..100 {
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         let text = seen.lock().unwrap().clone();
@@ -349,6 +350,12 @@ async fn smoke_pty(ptys: &Ptys, path: &str) -> bool {
             })
             .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
             .collect();
+        // Windows' ConPTY asks where the cursor is and waits for the answer, which
+        // xterm.js gives in the app.
+        if !answered && decoded.contains("\x1b[6n") {
+            answered = true;
+            let _ = ptys.write(id, "\x1b[1;1R");
+        }
         if decoded.contains("dummie-pty-ok") {
             ok = true;
             break;
