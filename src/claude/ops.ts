@@ -45,6 +45,7 @@ import {
   validateName,
   writeStore,
 } from "./store";
+import { bridgeStatusLine, isBridge, writeShim } from "./usage";
 
 /** Marketplaces by name, as `claude plugin marketplace add` sources, and plugin ids. */
 export interface PluginsFile {
@@ -135,7 +136,13 @@ function captureLocked(ctx: Context, from: string): CaptureResult {
 
   const settings = readJson<Json>(path.join(profile.dir, "settings.json"));
   if (isPlainObject(settings)) {
-    writeJsonAtomic(store.settingsBase, settingsForBase(settings));
+    const base = settingsForBase(settings);
+    // The usage bridge belongs to this profile; the store keeps the status line it wraps
+    if (isBridge(base.statusLine)) {
+      if (profile.usage?.original !== undefined) base.statusLine = profile.usage.original;
+      else delete base.statusLine;
+    }
+    writeJsonAtomic(store.settingsBase, base);
     copied.push("settings.json");
   }
 
@@ -386,6 +393,11 @@ export function desiredSettings(
       ...(isPlainObject(desired.env) ? desired.env : {}),
       CLAUDE_CONFIG_DIR: currentEnv.CLAUDE_CONFIG_DIR,
     };
+  }
+  if (profile.usage) {
+    // The shared status line still shows: the bridge runs it after recording usage
+    const wrapped = desired.statusLine ?? profile.usage.original;
+    desired.statusLine = bridgeStatusLine(ctx.home, isBridge(wrapped) ? undefined : wrapped);
   }
   return { file, current, desired };
 }
@@ -697,6 +709,44 @@ export function setShare(ctx: Context, name: string, id: string, share: boolean)
 }
 
 /** Give a profile a label of the user's own, or take it away with an empty one. */
+/**
+ * Send a profile's status line through `dummie claude statusline` (on) so its usage
+ * is recorded, or put back the status line it had (off). The original is kept in
+ * profiles.json, and the shim the setting points at is written first.
+ */
+export function setUsageTracking(
+  ctx: Context,
+  name: string,
+  on: boolean,
+): { tracking: boolean; settings: string; shim?: string } {
+  return writeStore(ctx.home, "usage", () => {
+    const profiles = loadProfiles(ctx.home);
+    const profile = getProfile(profiles, name);
+    const file = path.join(profile.dir, "settings.json");
+    const settings = readJson<Json>(file) ?? {};
+    if (!isPlainObject(settings)) throw new Error(`${file} is not a JSON object`);
+    let shim: string | undefined;
+    if (on) {
+      if (!profile.usage) {
+        const mine = settings.statusLine;
+        profile.usage = mine !== undefined && !isBridge(mine) ? { original: mine } : {};
+      }
+      shim = writeShim(ctx.home);
+      const wrapped = isBridge(settings.statusLine) ? profile.usage.original : settings.statusLine;
+      settings.statusLine = bridgeStatusLine(ctx.home, wrapped);
+    } else if (profile.usage) {
+      if (isBridge(settings.statusLine) || settings.statusLine === undefined) {
+        if (profile.usage.original !== undefined) settings.statusLine = profile.usage.original;
+        else delete settings.statusLine;
+      }
+      delete profile.usage;
+    }
+    writeJsonAtomic(file, settings);
+    saveProfiles(profiles, ctx.home);
+    return { tracking: on, settings: file, ...(shim ? { shim } : {}) };
+  });
+}
+
 export function setLabel(ctx: Context, name: string, label: string): Profile {
   return writeStore(ctx.home, "label", () => {
     const profiles = loadProfiles(ctx.home);
