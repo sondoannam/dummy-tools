@@ -6,6 +6,7 @@ import { apply, capture, desiredSettings, setUsageTracking } from "../src/claude
 import { loadProfiles, saveProfiles, storePaths } from "../src/claude/store";
 import {
   bridgeStatusLine,
+  currentRuntime,
   defaultLine,
   hourly,
   isBridge,
@@ -160,6 +161,16 @@ describe("the status line", () => {
     const out = runStatusline(input(5, 6), { ...process.env, CLAUDE_CONFIG_DIR: altDir }, home);
     expect(out).toBe("mine:Opus");
     expect(fs.existsSync(path.join(usageDir(home), "alt.json"))).toBe(true);
+  });
+
+  it("starts a standalone binary by itself and the npm CLI through node", () => {
+    expect(currentRuntime(true, ["/app/dummie", "/$bunfs/root/dummie"], "/app/dummie")).toEqual({
+      exec: "/app/dummie",
+    });
+    expect(currentRuntime(false, ["/usr/bin/node", "cli.js"], "/usr/bin/node")).toEqual({
+      exec: "/usr/bin/node",
+      script: path.resolve("cli.js"),
+    });
   });
 
   it("writes a shim that runs this dummie, and only when it changed", () => {

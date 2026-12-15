@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { isStandalone } from "../version";
 import { deepMerge, isPlainObject, readJson, writeJsonAtomic } from "./fsutil";
 import {
   DEFAULT_PROFILE,
@@ -240,13 +241,18 @@ export function writeShim(
   return file;
 }
 
-function currentRuntime(): { exec: string; script?: string } {
-  const script = process.argv[1];
-  // A standalone binary runs itself; under node the script is the CLI file
-  const standalone = !script || path.resolve(script) === path.resolve(process.execPath);
-  return standalone
-    ? { exec: process.execPath }
-    : { exec: process.execPath, script: path.resolve(script) };
+/** How to start the dummie that is running now. */
+export function currentRuntime(
+  standalone = isStandalone(),
+  argv = process.argv,
+  execPath = process.execPath,
+): { exec: string; script?: string } {
+  // A standalone binary runs itself (its argv[1] is a path inside the binary);
+  // under node the script is the CLI file
+  const script = argv[1];
+  return standalone || !script
+    ? { exec: execPath }
+    : { exec: execPath, script: path.resolve(script) };
 }
 
 function shQuote(s: string): string {
