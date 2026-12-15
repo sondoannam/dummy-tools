@@ -38,7 +38,8 @@ export function updateStatus(
     return `This build (${view.current}) does not update itself. New versions are on the project's GitHub Releases page.`;
   }
   if (error) return `Could not check for updates: ${String(error)}`;
-  if (view?.available) return `dummie ${view.available.version} is ready. You have ${view.current}.`;
+  if (view?.available)
+    return `dummie ${view.available.version} is ready. You have ${view.current}.`;
   if (view) return `You have the newest version, ${view.current}.`;
   return waiting ? "Checking…" : "Not checked yet.";
 }
