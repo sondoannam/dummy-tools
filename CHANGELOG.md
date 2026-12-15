@@ -5,7 +5,6 @@
 
 ### Features
 
-* **claude:** continue a conversation from another profile ([cfa29d1](https://github.com/sondoannam/dummy-tools/commit/cfa29d15e2daabf17b2f52c29a313f54704ba8ff))
 * **claude:** continue a conversation from another profile ([be695c0](https://github.com/sondoannam/dummy-tools/commit/be695c0c8f82339ef46ce31095f44939de9fdea8))
 
 

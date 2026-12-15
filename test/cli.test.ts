@@ -9,12 +9,14 @@ import { makeTree } from "./helpers";
 const cli = path.join(__dirname, "..", "dist", "cli.js");
 // A config file on the machine running the tests must not change the results
 const noConfig = path.join(os.tmpdir(), "dummie-no-config.json");
+// --debug and --quiet set these; one left in the shell would change every run
+const plainOutput = { DUMMIE_DEBUG: "", DUMMIE_QUIET: "" };
 const run = (args: string[], input?: string) =>
   spawnSync(process.execPath, [cli, ...args], {
     encoding: "utf8",
     input,
     timeout: 15000,
-    env: { ...process.env, DUMMIE_CONFIG: noConfig },
+    env: { ...process.env, ...plainOutput, DUMMIE_CONFIG: noConfig },
   });
 const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8"));
 
@@ -93,6 +95,7 @@ describe("dummie claude (built)", () => {
       timeout: 15000,
       env: {
         ...process.env,
+        ...plainOutput,
         HOME: home,
         USERPROFILE: home,
         CLAUDE_CONFIG_DIR: "",
@@ -182,6 +185,8 @@ describe("dummie claude (built)", () => {
         cwd: work,
         env: {
           ...process.env,
+          ...plainOutput,
+          ...plainOutput,
           HOME: home,
           USERPROFILE: home,
           CLAUDE_CONFIG_DIR: "",
@@ -214,6 +219,12 @@ describe("dummie claude (built)", () => {
     res = inWork(["claude", "continue", "alt", "3f2a", "-f", "main", "--dry-run", "--", "3f2a"]);
     expect(res.stdout.trim()).toBe(`claude --resume ${transcript} --fork-session 3f2a`);
 
+    // --quiet keeps the output and drops the side notes
+    res = inWork(["-q", "claude", "continue", "alt", "--dry-run"]);
+    expect(res.status).toBe(0);
+    expect(res.stderr).toBe("");
+    expect(res.stdout.trim()).toBe(`claude --resume ${transcript} --fork-session`);
+
     res = inWork(["claude", "sessions", "--limit", "3abc"]);
     expect(res.status).toBe(1);
     expect(res.stderr).toContain("--limit takes a whole number");
@@ -230,6 +241,12 @@ describe("dummie claude (built)", () => {
     const res = runIn(home, ["claude", "env", "nope"]);
     expect(res.status).toBe(1);
     expect(res.stderr).toContain('Unknown profile "nope"');
+    expect(res.stderr).not.toMatch(/^\s+at /m);
+
+    const debug = runIn(home, ["--debug", "claude", "env", "nope"]);
+    expect(debug.status).toBe(1);
+    expect(debug.stderr).toContain('Error: Unknown profile "nope"');
+    expect(debug.stderr).toMatch(/^\s+at /m);
   });
 });
 
@@ -241,7 +258,7 @@ describe("strucview flags and config (built)", () => {
     return spawnSync(process.execPath, [cli, ...args], {
       encoding: "utf8",
       timeout: 15000,
-      env: { ...process.env, DUMMIE_CONFIG: file },
+      env: { ...process.env, ...plainOutput, DUMMIE_CONFIG: file },
     });
   };
 

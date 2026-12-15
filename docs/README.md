@@ -30,16 +30,19 @@ read that rather than a summary of it.
 
 ## CI workflows
 
-| Workflow       | Runs on                                        | Does                                                                                                  |
-| -------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `ci.yml`       | push to `main`, pull requests                  | lint, type-check, commit messages, tests on Linux/macOS/Windows × Node 22/24, Node 20 smoke run       |
-| `binaries.yml` | pull requests, manual, called by `release.yml` | builds six binaries, installs and runs each on its own OS, uploads them to a release when given a tag |
-| `release.yml`  | push to `main`                                 | release-please keeps a release PR open; merging it tags, publishes to npm and attaches binaries       |
+| Workflow       | Runs on                                                                                       | Does                                                                                                                             |
+| -------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `ci.yml`       | push to `main`, pull requests                                                                 | lint, type-check, commit messages, tests (Linux on Node 22 and 24, Windows and macOS on 24), Node 20 smoke run, one Linux binary |
+| `binaries.yml` | pull requests that touch the binary build or install scripts, manual, called by `release.yml` | builds six binaries, installs and runs each on its own OS, uploads them to a release when given a tag                            |
+| `release.yml`  | push to `main`                                                                                | release-please keeps a release PR open; merging it tags, publishes to npm and attaches binaries                                  |
 
 ## Not available here
 
 - CI runs no real `claude` binary; tests use a fake one via `DUMMIE_CLAUDE_BIN`.
   `scripts/e2e-continue.mjs` runs the real one, signed out, where it is installed.
 - Code signing on macOS is ad hoc only; there is no notarization.
+- Pull requests test and build macOS on Intel runners, because GitHub is short of
+  Apple silicon ones; pushes to `main` and releases use Apple silicon. Label a pull
+  request `skip-macos` to leave macOS out of its CI run.
 
 The harness structure is adapted from repository-harness; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

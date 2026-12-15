@@ -2,11 +2,22 @@ name: Binaries
 
 # Builds the standalone `dummie` binaries with Bun, installs each one with the
 # install script on its own OS and runs it. When release.yml calls it with a tag,
-# it also attaches them to that (draft) GitHub Release and publishes it. Pull requests get the same build
-# and checks, without the upload.
+# it also attaches them to that (draft) GitHub Release and publishes it. Pull requests
+# that touch the binary build or the install scripts get the same build and checks,
+# without the upload; every other pull request gets one Linux binary in ci.yml.
 
 on:
   pull_request:
+    paths:
+      - install.sh
+      - install.ps1
+      - scripts/build-binaries.mjs
+      - scripts/package-binaries.mjs
+      - scripts/checksums.mjs
+      - scripts/smoke-binary.mjs
+      - scripts/entitlements.plist
+      - .github/workflows/binaries.yml
+      - package-lock.json
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -28,7 +39,8 @@ env:
 jobs:
   build:
     name: build (${{ matrix.runner }})
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner != 'macos' && matrix.runner || (github.event_name == 'pull_request' && 'macos-15-intel' || 'macos-latest') }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -37,7 +49,9 @@ jobs:
           - runner: ubuntu-latest
             targets: linux-x64 linux-arm64 windows-x64 windows-arm64
           # macOS builds stay on macOS so they can be signed (ad hoc) there.
-          - runner: macos-latest
+          # Pull requests build them on Intel, which is easier to get than
+          # Apple silicon (see ci.yml); releases build them on arm64.
+          - runner: macos
             targets: darwin-x64 darwin-arm64
     steps:
       - uses: actions/checkout@v4
@@ -70,6 +84,7 @@ jobs:
     name: smoke (${{ matrix.target }})
     needs: build
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:

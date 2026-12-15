@@ -259,10 +259,11 @@ sessions of a profile before applying to it, since Claude Code writes `.claude.j
 
 ## Global Options
 
-These options are available with all commands:
+These options are available with all commands and go before the command name
+(`dummie -q claude continue alt`):
 
-- `-d, --debug`: Enable debug mode
-- `-q, --quiet`: Suppress output
+- `-d, --debug`: Show the stack trace when a command fails
+- `-q, --quiet`: Hide the notes written to stderr, such as `Copied to the clipboard.` and what `claude continue` explains first; errors still show
 - `-V, --version`: Output the version number
 - `-h, --help`: Display help information
 

@@ -8,9 +8,10 @@ export function registerVersionCheck(program: Command): void {
     .command("version-check")
     .description("check for new version of dummie-tools")
     .action(async () => {
+      const { describeError, notice } = await import("../output");
       const version = getVersion();
       try {
-        console.log("Checking for updates...");
+        notice("Checking for updates...");
         // Ask the registry directly, so the standalone binary works without npm.
         const res = await fetch(REGISTRY_URL, { signal: AbortSignal.timeout(10_000) });
         if (!res.ok) throw new Error(`registry answered ${res.status}`);
@@ -28,10 +29,7 @@ export function registerVersionCheck(program: Command): void {
           );
         }
       } catch (err) {
-        console.error(
-          "Failed to check for updates:",
-          err instanceof Error ? err.message : String(err),
-        );
+        console.error(`Failed to check for updates: ${describeError(err)}`);
         process.exitCode = 1;
       }
     });

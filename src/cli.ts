@@ -1,29 +1,5 @@
 #!/usr/bin/env node
 
-// Suppress specific deprecation warnings in production
-// This prevents the punycode deprecation warning from showing to end users
-if (process.env.NODE_ENV !== "development") {
-  // Use a direct approach to suppress only punycode warnings
-  const originalProcessEmit = process.emit;
-  // @ts-expect-error - This is a hack to suppress specific warnings without TypeScript errors
-  process.emit = (event, warning, ...args) => {
-    if (
-      event === "warning" &&
-      warning &&
-      typeof warning === "object" &&
-      "name" in warning &&
-      warning.name === "DeprecationWarning" &&
-      "message" in warning &&
-      typeof warning.message === "string" &&
-      warning.message.includes("punycode")
-    ) {
-      return false;
-    }
-    // @ts-expect-error - Pass through all other events
-    return originalProcessEmit.apply(process, [event, warning, ...args]);
-  };
-}
-
 import { Command } from "commander";
 import { registerCommands } from "./commands";
 import { getVersion } from "./version";
@@ -47,14 +23,15 @@ program.passThroughOptions(false);
 
 program.name("dummie").description("dummie-tools CLI").version(getVersion());
 
-// Global options
-program.option("-d, --debug", "enable debug mode").option("-q, --quiet", "suppress output");
+// Global options, read through src/output.ts
+program
+  .option("-d, --debug", "show the stack trace of an error")
+  .option("-q, --quiet", "hide notes on stderr (errors still show)");
 
-// Set environment variables based on global options
 program.hook("preAction", (thisCommand) => {
   const opts = thisCommand.opts();
-  if (opts.debug) process.env.DEBUG = "true";
-  if (opts.quiet) process.env.QUIET = "true";
+  if (opts.debug) process.env.DUMMIE_DEBUG = "true";
+  if (opts.quiet) process.env.DUMMIE_QUIET = "true";
 });
 
 registerCommands(program);

@@ -32,12 +32,12 @@ export function registerStrucview(program: Command): void {
       const { canPrompt, parseLevel, printTree } = await import("../strucview");
       const { loadConfig } = await import("../config");
 
+      const { describeError, notice } = await import("../output");
       const fail = (message: string): never => {
         console.error(`Error: ${message}`);
         process.exit(1);
       };
-      const errorText = (error: unknown) =>
-        error instanceof Error ? error.message : String(error);
+      const errorText = describeError;
 
       let config: ReturnType<typeof loadConfig>["strucview"];
       try {
@@ -87,7 +87,7 @@ export function registerStrucview(program: Command): void {
         const { copyToClipboard } = await import("../clipboard");
         try {
           copyToClipboard(output);
-          console.error("Copied to the clipboard.");
+          notice("Copied to the clipboard.");
         } catch (error) {
           fail(`Could not copy to the clipboard: ${errorText(error)}`);
         }

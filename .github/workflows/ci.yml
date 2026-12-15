@@ -4,20 +4,32 @@ on:
   push:
     branches: [main, master]
   pull_request:
+    # labeled and unlabeled let the skip-macos label take effect without a new push.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A new push to a pull request replaces the run for the push before it.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # Both Node versions on Linux; Windows on the newest one only. macOS has
+  # its own job below.
   test:
     name: test (${{ matrix.os }}, node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        node: [22, 24]
+        include:
+          - { os: ubuntu-latest, node: 22 }
+          - { os: ubuntu-latest, node: 24 }
+          - { os: windows-latest, node: 24 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,11 +44,30 @@ jobs:
           npm run typecheck
       - run: npm test
 
+  # GitHub is short of Apple silicon (arm64) macOS runners, and a job that gets
+  # none is cancelled after about 15 minutes. So pull requests test macOS on the
+  # Intel runners, which are still easy to get; pushes to main and releases
+  # test on arm64. A pull request labelled skip-macos skips macOS altogether.
+  test-macos:
+    name: test (${{ github.event_name == 'pull_request' && 'macos-15-intel' || 'macos-latest' }}, node 24)
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'skip-macos') }}
+    runs-on: ${{ github.event_name == 'pull_request' && 'macos-15-intel' || 'macos-latest' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
   # release-please reads commit messages to pick the next version, so every
   # commit a pull request brings in must follow Conventional Commits.
   commits:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,6 +84,7 @@ jobs:
   # so on 20 we only smoke-test the built CLI.
   smoke-node20:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -66,3 +98,22 @@ jobs:
           node-version: 20
       - run: node dist/cli.js --version
       - run: node dist/cli.js strucview -n -l 2
+
+  # One standalone binary on every change, so code that Bun cannot compile is
+  # caught here. The full set of binaries and install scripts is checked by
+  # binaries.yml when those files change, and on every release.
+  binary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4" # keep in step with BUN_VERSION in binaries.yml
+      - run: npm ci
+      - run: node scripts/build-binaries.mjs linux-x64
+      - run: node scripts/smoke-binary.mjs release/dummie-linux-x64
