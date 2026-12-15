@@ -5,7 +5,7 @@ import { readJson } from "./fsutil";
 import { type ProfilesFile, storePaths } from "./store";
 
 /** What changed, so the app knows which lists to load again. */
-export type ChangeArea = "store" | "profiles" | "sessions";
+export type ChangeArea = "store" | "profiles" | "sessions" | "usage";
 
 export interface Watcher {
   /** Folders being watched now. */
@@ -40,8 +40,10 @@ export function watchClaude(home: string, onChange: (area: ChangeArea) => void):
 
   const watch = (dir: string, area: ChangeArea, recursive: boolean) => {
     if (watchers.has(dir) || !fs.existsSync(dir)) return;
-    const listener = () => {
-      fire(area);
+    const listener = (_event: string, file: string | Buffer | null) => {
+      // Usage files sit inside the store but change far more often than the rest of it
+      const name = file ? String(file) : "";
+      fire(area === "store" && /^usage([\\/]|$)/.test(name) ? "usage" : area);
       rescan();
     };
     let w: fs.FSWatcher;

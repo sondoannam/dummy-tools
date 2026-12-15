@@ -26,6 +26,7 @@ interface State {
   profiles: ProfileView[];
   extra: ProfileExtra[];
   sessions: SessionView[];
+  usage: UsageView[];
   items: SetupItem[];
   backups: BackupView[];
 }
@@ -256,6 +257,7 @@ function usage(): UsageView[] {
       fiveHour: { used: 31, resets: at(2 * HOUR + 10 * MIN) },
       week: { used: 58, resets: at(3 * DAY + 4 * HOUR) },
       seen: at(-2 * MIN),
+      tracking: true,
       history: history(26, 22, 58),
     },
     {
@@ -263,6 +265,7 @@ function usage(): UsageView[] {
       fiveHour: { used: 92, resets: at(47 * MIN) },
       week: { used: 40, resets: at(5 * DAY + HOUR) },
       seen: at(-4 * MIN),
+      tracking: true,
       history: history(55, 38, 40),
     },
     {
@@ -270,6 +273,7 @@ function usage(): UsageView[] {
       fiveHour: { used: 8, resets: at(4 * HOUR) },
       week: { used: 12, resets: at(6 * DAY) },
       seen: at(-9 * HOUR),
+      tracking: false,
       history: history(4, 8, 12),
     },
   ];
@@ -396,6 +400,7 @@ export function fixtureBridge(): Bridge {
       { name: "side", label: "Side projects" },
     ],
     sessions: seedSessions(),
+    usage: usage(),
     items: seedItems(),
     backups: seedBackups(),
   };
@@ -544,8 +549,38 @@ export function fixtureBridge(): Bridge {
       };
     },
     "usage.list": () => ({
-      usage: usage().filter((u) => state.profiles.some((p) => p.name === u.profile)),
+      usage: state.profiles.map(
+        (p) =>
+          state.usage.find((u) => u.profile === p.name) ?? {
+            profile: p.name,
+            fiveHour: null,
+            week: null,
+            seen: null,
+            tracking: false,
+            history: [],
+          },
+      ),
     }),
+    "usage.track": (p) => {
+      const profile = state.profiles.find((x) => x.name === p.profile);
+      if (!profile) throw new RpcFailure(ErrorCode.Failed, `Unknown profile "${p.profile}"`);
+      let u = state.usage.find((x) => x.profile === p.profile);
+      if (!u) {
+        u = {
+          profile: profile.name,
+          fiveHour: null,
+          week: null,
+          seen: null,
+          tracking: false,
+          history: [],
+        };
+        state.usage.push(u);
+      }
+      u.tracking = Boolean(p.on);
+      log(`${u.tracking ? "Recording" : "Stopped recording"} usage for ${profile.name}`);
+      return { tracking: u.tracking, settings: `${profile.dir}/settings.json` };
+    },
+    "app.installShim": () => ({ path: "~/.dummie/bin/dummie" }),
     "claude.setup.matrix": () => ({
       items: state.items,
       captured: { at: at(-3 * HOUR), from: "main" },

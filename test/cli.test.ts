@@ -139,6 +139,56 @@ describe("dummie claude (built)", () => {
     expect(res.stderr).toContain('Nothing called "nothing"');
   });
 
+  it("records usage through the status line and puts the old one back", () => {
+    const home = makeTree([".claude/CLAUDE.md"]);
+    fs.writeFileSync(
+      path.join(home, ".claude", "settings.json"),
+      JSON.stringify({ statusLine: { type: "command", command: "echo mine" } }),
+    );
+    let res = runIn(home, ["claude", "usage", "main", "--on"]);
+    expect(res.status).toBe(0);
+    expect(res.stdout).toContain('Recording usage for "main"');
+    const shim = path.join(
+      home,
+      ".dummie",
+      "bin",
+      process.platform === "win32" ? "dummie.cmd" : "dummie",
+    );
+    expect(fs.existsSync(shim)).toBe(true);
+
+    const statusInput = JSON.stringify({
+      rate_limits: { five_hour: { used_percentage: 37, resets_at: 4_000_000_000 } },
+    });
+    const started = Date.now();
+    const line = spawnSync(process.execPath, [cli, "claude", "statusline"], {
+      encoding: "utf8",
+      input: statusInput,
+      timeout: 15000,
+      env: {
+        ...process.env,
+        HOME: home,
+        USERPROFILE: home,
+        CLAUDE_CONFIG_DIR: "",
+        DUMMIE_CLAUDE_HOME: path.join(home, ".dummie", "claude"),
+        DUMMIE_CONFIG: noConfig,
+      },
+    });
+    const took = Date.now() - started;
+    expect(line.status).toBe(0);
+    expect(line.stdout.trim()).toBe("mine");
+    // Loose bound for slow CI machines; the time is printed for the plan's budget
+    expect(took).toBeLessThan(5000);
+    console.log(`status line took ${took} ms`);
+
+    res = runIn(home, ["claude", "usage"]);
+    expect(res.stdout).toMatch(/main\n\s+5-hour: 37%/);
+    res = runIn(home, ["claude", "usage", "main", "--off"]);
+    expect(res.status).toBe(0);
+    expect(
+      JSON.parse(fs.readFileSync(path.join(home, ".claude", "settings.json"), "utf8")).statusLine,
+    ).toEqual({ type: "command", command: "echo mine" });
+  });
+
   it("starts claude with the profile's config dir and passes arguments through", () => {
     const home = makeTree([".claude/"]);
     const isWin = process.platform === "win32";

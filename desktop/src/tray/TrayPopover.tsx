@@ -2,18 +2,22 @@ import { cableFor } from "@/lib/cables";
 import { ago, clock } from "@/lib/format";
 import { openTerminal } from "@/lib/os";
 import { useProfiles, useRpc } from "@/lib/queries";
+import { useUi } from "@/shell/store";
 import { Button, Meter } from "@/shell/ui";
 
 /** The menu bar popover: every profile's two limits, and the way back to work. */
 export function TrayPopover({ onOpenApp }: { onOpenApp?: () => void }) {
   const { profiles } = useProfiles();
   const usage = useRpc("usage.list", {});
+  const warnAt = useUi((s) => s.warnAt);
   const sessions = useRpc("claude.sessions.list", { limit: 1 });
   const last = sessions.data?.sessions[0];
   const rows = usage.data?.usage ?? [];
   const room = [...rows].sort((a, b) => (a.fiveHour?.used ?? 100) - (b.fiveHour?.used ?? 100))[0];
   const roomProfile = profiles.find((p) => p.name === room?.profile);
-  const lastHot = rows.find((u) => u.profile === last?.profile && (u.fiveHour?.used ?? 0) >= 85);
+  const lastHot = rows.find(
+    (u) => u.profile === last?.profile && (u.fiveHour?.used ?? 0) >= warnAt,
+  );
 
   return (
     <div className="w-[340px] overflow-hidden rounded-xl border border-line-strong bg-pane text-[13px] shadow-[0_16px_40px_rgba(0,0,0,0.22)]">

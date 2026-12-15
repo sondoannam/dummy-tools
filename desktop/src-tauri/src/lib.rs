@@ -139,6 +139,7 @@ fn smoke(app: AppHandle, core: Arc<Core>) {
                 serde_json::json!({ "search": "smoke", "limit": 1 }),
             ),
             ("app.watch", serde_json::json!({})),
+            ("usage.list", serde_json::json!({})),
             (
                 "strucview.tree",
                 serde_json::json!({ "dir": cwd, "level": 1 }),

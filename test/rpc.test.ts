@@ -338,6 +338,45 @@ describe("dummie rpc (built)", () => {
     expect(missing.error?.code).toBe(ErrorCode.NotFound);
   });
 
+  it("turns usage tracking on and lists what the status line recorded", async () => {
+    await client.result("claude.store", {});
+    const shim = await client.result<{ path: string }>("app.installShim", {});
+    expect(fs.existsSync(shim.path)).toBe(true);
+    const on = await client.result<{ tracking: boolean; settings: string }>("usage.track", {
+      profile: "main",
+      on: true,
+    });
+    expect(on.tracking).toBe(true);
+    expect(JSON.parse(fs.readFileSync(on.settings, "utf8")).statusLine.command).toMatch(
+      / claude statusline$/,
+    );
+    const line = spawn(process.execPath, [cli, "claude", "statusline"], {
+      env: {
+        ...process.env,
+        HOME: home,
+        USERPROFILE: home,
+        CLAUDE_CONFIG_DIR: "",
+        DUMMIE_CLAUDE_HOME: path.join(home, ".dummie", "claude"),
+      },
+    });
+    line.stdin.end(
+      JSON.stringify({ rate_limits: { seven_day: { used_percentage: 61, resets_at: 4e9 } } }),
+    );
+    await new Promise((r) => line.on("exit", r));
+    const list = await client.result<{
+      usage: { profile: string; tracking: boolean; week: { used: number } | null }[];
+    }>("usage.list", {});
+    expect(list.usage).toContainEqual(
+      expect.objectContaining({
+        profile: "main",
+        tracking: true,
+        week: expect.objectContaining({ used: 61 }),
+      }),
+    );
+    const bad = await client.call("usage.track", { profile: "nobody", on: true });
+    expect(bad.error?.message).toContain('Unknown profile "nobody"');
+  });
+
   it("sends a change notice while watching", async () => {
     await client.result("claude.store", {});
     const first = await client.result<{ watching: number }>("app.watch", {});

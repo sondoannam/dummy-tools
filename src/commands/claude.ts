@@ -9,6 +9,24 @@ async function load() {
   return { ops, ctx };
 }
 
+/** All of stdin, or "" at a terminal; gives up after two seconds. */
+function readStdin(): Promise<string> {
+  if (process.stdin.isTTY) return Promise.resolve("");
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    const done = () => {
+      clearTimeout(timer);
+      process.stdin.removeAllListeners("data");
+      process.stdin.pause();
+      resolve(Buffer.concat(chunks).toString("utf8"));
+    };
+    const timer = setTimeout(done, 2000);
+    process.stdin.on("data", (c: Buffer) => chunks.push(c));
+    process.stdin.on("end", done);
+    process.stdin.on("error", done);
+  });
+}
+
 /** Run an action and turn thrown errors into a message and exit code 1. */
 function action<A extends unknown[]>(fn: (...args: A) => Promise<void> | void) {
   return async (...args: A) => {
@@ -143,6 +161,70 @@ own copy on the next apply; nothing is deleted.`,
         }
       }),
     );
+
+  claude
+    .command("usage")
+    .description("show each profile's last seen usage; --on or --off records it for a profile")
+    .argument("[profile]", "profile to turn usage tracking on or off for")
+    .option("--on", "send the profile's status line through dummie to record usage")
+    .option("--off", "put back the status line the profile had")
+    .addHelpText(
+      "after",
+      `
+Claude Code tells its status line command the 5-hour and weekly limits of Pro,
+Max and Ultra accounts. With --on, the profile's status line runs
+\`dummie claude statusline\`, which records them and then runs the status line the
+profile had, so it looks the same. No login or token is read.`,
+    )
+    .action(
+      action(async (name: string | undefined, options: { on?: boolean; off?: boolean }) => {
+        if (options.on && options.off) throw new Error("Choose --on or --off, not both");
+        const { ops, ctx } = await load();
+        if (options.on || options.off) {
+          if (!name) throw new Error("Name the profile: `dummie claude usage <profile> --on`");
+          const res = ops.setUsageTracking(ctx, name, !!options.on);
+          console.log(
+            res.tracking
+              ? `Recording usage for "${name}": its status line now runs ${res.shim} first.`
+              : `Stopped recording usage for "${name}"; its status line is back as it was.`,
+          );
+          console.log(`Changed ${res.settings}.`);
+          return;
+        }
+        const { readUsage } = await import("../claude/usage");
+        const { loadProfiles } = await import("../claude/store");
+        const views = readUsage(ctx.home, loadProfiles(ctx.home));
+        const when = (iso: string) => (iso ? new Date(iso).toLocaleString() : "unknown");
+        for (const u of views.filter((v) => !name || v.profile === name)) {
+          const head = `${u.profile}${u.tracking ? "" : " (not tracked: --on to start)"}`;
+          console.log(head);
+          if (!u.seen) {
+            console.log("    no usage seen yet");
+            continue;
+          }
+          const line = (label: string, w: typeof u.fiveHour) =>
+            console.log(
+              `    ${label} ${w ? `${Math.round(w.used)}%, resets ${when(w.resets)}` : "unknown"}`,
+            );
+          line("5-hour:", u.fiveHour);
+          line("weekly:", u.week);
+          console.log(`    seen ${when(u.seen)}`);
+        }
+      }),
+    );
+
+  claude
+    .command("statusline")
+    .description("status line command for Claude Code: records usage, then runs yours")
+    .action(async () => {
+      // Never fail: Claude Code would show an error where the status line goes
+      try {
+        const { runStatusline } = await import("../claude/usage");
+        process.stdout.write(runStatusline(await readStdin()));
+      } catch {
+        // nothing to print
+      }
+    });
 
   claude
     .command("status")

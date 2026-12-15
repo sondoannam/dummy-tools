@@ -14,6 +14,12 @@ export const methods: RpcModule["methods"] = {
     platform: process.platform,
   }),
 
+  "app.installShim": async (): Promise<Methods["app.installShim"]["result"]> => {
+    const { writeShim } = await import("../../claude/usage");
+    const { storeHome } = await import("../../claude/store");
+    return { path: writeShim(storeHome()) };
+  },
+
   "app.watch": async (_p, call): Promise<Methods["app.watch"]["result"]> => {
     if (!watcher) {
       const { watchClaude } = await import("../../claude/watch");

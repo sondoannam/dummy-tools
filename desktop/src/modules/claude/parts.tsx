@@ -32,6 +32,7 @@ export function ProfileName({
 }
 
 function resetText(w: UsageWindow, long: boolean): string {
+  if (!w.resets) return "Reset time not reported";
   const d = new Date(w.resets);
   const day = long ? `${d.toLocaleDateString(undefined, { weekday: "short" })} ` : "";
   return `Resets ${day}${clock(w.resets)}, ${until(w.resets)}`;
@@ -65,7 +66,7 @@ export function LimitMeter({
         <span
           className={`font-bold ${compact ? "text-[14px]" : "text-[22px] leading-none"} ${tone}`}
         >
-          {value === null ? "–" : `${value}%`}
+          {value === null ? "–" : `${Math.round(value)}%`}
         </span>
       </div>
       <Meter value={value} label={`${title} used`} height={compact ? 6 : 10} />
@@ -78,7 +79,11 @@ export function LimitMeter({
 
 /** "Seen 4m ago" or a hint when Claude Code has not reported usage for this profile. */
 export function usageSource(u: UsageView | undefined): string {
-  if (!u?.seen) return "No usage reported yet";
+  if (!u?.seen) {
+    return u?.tracking
+      ? "Waiting for Claude Code: the numbers come after its first reply in a session"
+      : "Not recorded yet";
+  }
   const mins = (Date.now() - Date.parse(u.seen)) / 60_000;
   if (mins < 60) return `Updated ${Math.max(1, Math.round(mins))}m ago`;
   return `Updated ${Math.round(mins / 60)}h ago, from the last time you used it`;

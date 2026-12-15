@@ -33,6 +33,11 @@ export interface Profile {
   share?: ShareRule;
   /** A name the user gave the profile, shown next to its own name. */
   label?: string;
+  /**
+   * Present while the profile's status line goes through `dummie claude statusline`
+   * to record usage; `original` is the status line it had before, if any.
+   */
+  usage?: { original?: unknown };
 }
 
 export interface ProfilesFile {

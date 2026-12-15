@@ -142,6 +142,27 @@ export interface ProfileExtraView {
 }
 
 /** Every method: its params and its result. */
+/** One limit window as Claude Code reports it to its status line. */
+export interface UsageWindow {
+  /** 0 to 100. */
+  used: number;
+  /** ISO time the window resets; "" when Claude Code did not say. */
+  resets: string;
+}
+
+export interface UsageView {
+  profile: string;
+  /** null: unknown, or the window has reset since it was seen. */
+  fiveHour: UsageWindow | null;
+  week: UsageWindow | null;
+  /** ISO time Claude Code last reported these numbers; null if never. */
+  seen: string | null;
+  /** True when the profile's status line goes through dummie to record usage. */
+  tracking: boolean;
+  /** Hourly samples of the last three days, oldest first. */
+  history: { at: string; fiveHour: number | null; week: number | null }[];
+}
+
 export interface Methods {
   "app.hello": {
     params: { client?: string; protocol?: string };
@@ -198,6 +219,14 @@ export interface Methods {
     result: SetupMatrixView;
   };
   "strucview.tree": { params: StrucviewParams; result: TreeView };
+  "usage.list": { params: Record<string, never>; result: { usage: UsageView[] } };
+  /** Turn usage tracking on or off for a profile; changes its settings.json. */
+  "usage.track": {
+    params: { profile: string; on: boolean };
+    result: { tracking: boolean; settings: string };
+  };
+  /** Point `~/.dummie/bin/dummie` at this core, so status lines survive updates. */
+  "app.installShim": { params: Record<string, never>; result: { path: string } };
 }
 
 export type Method = keyof Methods;
@@ -207,5 +236,5 @@ export interface Notifications {
   /** A progress line from a running operation. */
   log: { message: string; request?: number | string };
   /** Files changed on disk; load the lists of that area again. */
-  changed: { area: "store" | "profiles" | "sessions" };
+  changed: { area: "store" | "profiles" | "sessions" | "usage" };
 }
