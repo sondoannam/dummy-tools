@@ -182,6 +182,8 @@ jobs:
           home="$RUNNER_TEMP/home"
           mkdir -p "$home"
           app=./dummie-desktop
+          # The universal build joins only the app itself; its sidecar is in the bundle.
+          [ "$RUNNER_OS" = macOS ] && app=./bundle/macos/dummie.app/Contents/MacOS/dummie-desktop
           [ "$RUNNER_OS" = Windows ] && app=./dummie-desktop.exe
           if [ "$RUNNER_OS" = Linux ]; then
             HOME="$home" xvfb-run -a "$app" | tee smoke.txt
@@ -264,10 +266,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           if ! gh release view desktop-latest >/dev/null 2>&1; then
             gh release create desktop-latest --target "$(git rev-parse HEAD)" --prerelease --latest=false \
               --title "dummie desktop: update feed" \
               --notes "Where the desktop app looks for updates. The installers are on the desktop-v* releases."
+          fi
+          # A re-run of an older release must not take the feed back from a newer one.
+          if gh release download desktop-latest -p latest.json -O "$RUNNER_TEMP/current.json" 2>/dev/null; then
+            current=$(jq -r .version "$RUNNER_TEMP/current.json")
+            newest=$(printf '%s\n%s\n' "$current" "$VERSION" | sort -V | tail -n1)
+            if [ "$current" != "$VERSION" ] && [ "$newest" = "$current" ]; then
+              echo "::notice::The feed already offers $current; leaving it there."
+              exit 0
+            fi
           fi
           gh release upload desktop-latest "$RUNNER_TEMP/latest.json" --clobber
