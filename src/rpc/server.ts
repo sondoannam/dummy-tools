@@ -204,22 +204,27 @@ export const params = {
     }
     return value as Record<string, unknown>;
   },
-  string(p: Record<string, unknown>, key: string): string {
+  string(p: Record<string, unknown>, key: string, allowEmpty = false): string {
     const v = p[key];
-    if (typeof v !== "string" || v === "") {
-      throw new RpcError(ErrorCode.InvalidParams, `"${key}" must be a non-empty string`);
+    if (typeof v !== "string" || (v === "" && !allowEmpty)) {
+      throw new RpcError(
+        ErrorCode.InvalidParams,
+        `"${key}" must be a ${allowEmpty ? "" : "non-empty "}string`,
+      );
     }
     return v;
   },
   optString(p: Record<string, unknown>, key: string): string | undefined {
     return p[key] === undefined ? undefined : params.string(p, key);
   },
-  optBool(p: Record<string, unknown>, key: string): boolean | undefined {
+  bool(p: Record<string, unknown>, key: string): boolean {
     const v = p[key];
-    if (v === undefined) return undefined;
     if (typeof v !== "boolean")
       throw new RpcError(ErrorCode.InvalidParams, `"${key}" must be true or false`);
     return v;
+  },
+  optBool(p: Record<string, unknown>, key: string): boolean | undefined {
+    return p[key] === undefined ? undefined : params.bool(p, key);
   },
   optInt(p: Record<string, unknown>, key: string, min: number): number | undefined {
     const v = p[key];
