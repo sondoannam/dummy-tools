@@ -204,6 +204,7 @@ dummie claude run alt -- --model opus  # or start fresh; arguments after -- go t
 | `run <name> [-- args]`                             | Start `claude` with that profile                                              |
 | `sessions [--all] [--profile <name>] [--json]`     | List saved conversations of every profile for this folder (or all folders)    |
 | `continue <name> [id] [--from <p>] [-- args]`      | Continue a conversation from another profile in `<name>`, as a copy           |
+| `usage [name] [--on\|--off]`                       | Show each profile's 5-hour and weekly limits, or start or stop recording them |
 | `env <name> [--shell bash\|zsh\|fish\|pwsh\|cmd]`  | Print the command that points the current shell at a profile                  |
 | `backups [--json]`                                 | List the backups that apply, capture and restore kept                         |
 | `restore <id>`                                     | Undo an apply, or put a store snapshot back                                   |
@@ -235,6 +236,16 @@ keeps that skill and that MCP server as `alt`'s own, and `--include` shares them
 `plugins/<id>`; `skills`, `mcp` and `plugins` alone stand for all their entries. The next `apply`
 turns a link the profile no longer shares into its own copy (the link goes to the backup); it never
 deletes anything.
+
+#### Usage limits per profile
+
+`dummie claude usage alt --on` makes `alt` record how much of its 5-hour and weekly limits it has
+used. Claude Code hands those numbers to its status line on Pro, Max and Ultra plans, so dummie
+puts its own command (`dummie claude statusline`, through a small launcher in `~/.dummie/bin`) in
+front of the status line the profile already had. That status line still runs and prints as before;
+without one, dummie prints `alt  5h 42%  7d 13%`. `dummie claude usage` lists what each profile last
+reported, and `--off` puts the old status line back. Numbers appear after Claude Code's first reply
+in a session, and nothing is sent anywhere: they stay in `~/.dummie/claude/v2/usage/`.
 
 What it never does: read, copy or change logins (`.credentials.json`, the macOS Keychain, the
 account keys in `.claude.json`), or switch accounts on its own. `status` only checks that a login

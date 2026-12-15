@@ -459,9 +459,19 @@ before the large claude module depends on them.
       `app.watch` (`src/claude/watch.ts`) watches the store, each profile folder,
       its `projects/` and `sessions/` and sends a debounced `changed {area}`;
       the app asks for it at start and again after the core restarts, and reloads
-      the reads of that area. `usage/` joins the watch with M4. Waiting for CI
+      the reads of that area. `usage/` joined the watch in M4. Waiting for CI
       and review.
-- [ ] M4 to M7.
+- [ ] M4 usage: `src/claude/usage.ts` puts `dummie claude statusline` (through a
+      launcher in `~/.dummie/bin`) in front of the profile's own status line, which
+      still runs with the same input; it records `rate_limits` to `v2/usage/<name>.json`
+      and an hourly history in `<name>.log`. `dummie claude usage [name] --on|--off`,
+      `usage.list`, `usage.track`, `app.installShim`, and the `usage` area of
+      `app.watch`. The status line takes about 50 ms (binary) to 90 ms (node). The
+      Usage screen turns recording on and off; the warning level is saved and used by
+      Overview and the menu bar. Threshold notifications move to M5 with the
+      notification plugin. Still to do: check on the owner's machine with real
+      accounts. Waiting for CI and review.
+- [ ] M5 to M7.
 
 ## Decisions
 
