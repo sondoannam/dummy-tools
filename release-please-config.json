@@ -27,6 +27,7 @@
     },
     "desktop": {
       "release-type": "node",
+      "initial-version": "0.1.0",
       "package-name": "dummie-desktop",
       "component": "desktop",
       "include-component-in-tag": true,

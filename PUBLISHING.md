@@ -65,6 +65,7 @@ secret, which must then be a granular token with read and write access to
 
    ```bash
    cd desktop
+   npm ci
    npx tauri signer generate -w ~/.tauri/dummie-updater.key
    ```
 
@@ -99,9 +100,12 @@ npm pack          # inspect the tarball that would be published
 - **403 or 404 on publish**: with trusted publishing, check that the user,
   repository and workflow file name on npmjs.com match exactly (`release.yml`).
   With a token, check that `NPM_TOKEN` is a granular token that has not expired.
-- **A desktop release failed**: its `desktop-vX.Y.Z` release stays a draft and
-  `latest.json` keeps pointing at the previous version, so installed apps see
-  nothing. Re-run the failed jobs of that `Release` run once the cause is fixed.
+- **A desktop release failed**: if a build failed, its `desktop-vX.Y.Z` release
+  stays a draft and `latest.json` keeps pointing at the previous version, so
+  installed apps see nothing. If only the last step (uploading `latest.json`)
+  failed, the release is already public but installed apps do not see it yet.
+  Either way, re-run the failed jobs of that `Release` run once the cause is fixed;
+  a re-run never moves the feed back from a newer version.
 - **A release was created but npm or binaries failed**: the GitHub Release stays a
   draft if the binaries failed. Fix the cause, then re-run the failed jobs of that
   `Release` run from the Actions tab. Re-running the whole
