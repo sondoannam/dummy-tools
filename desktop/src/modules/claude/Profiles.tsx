@@ -1,5 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { LogIn, Plus, Trash2 } from "lucide-react";
+import { LogIn, Pencil, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { cableFor } from "@/lib/cables";
 import { openTerminal } from "@/lib/os";
@@ -78,6 +78,40 @@ function AddForm({ onDone }: { onDone: () => void }) {
   );
 }
 
+function LabelForm({ profile, onDone }: { profile: ProfileRow; onDone: () => void }) {
+  const save = useRpcAction("claude.profiles.label", ["claude.profiles.extra"]);
+  const [label, setLabel] = useState(profile.label ?? "");
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    save.mutate({ name: profile.name, label: label.trim() }, { onSuccess: onDone });
+  };
+  return (
+    <form onSubmit={submit} className="mt-1.5 flex items-center gap-1.5">
+      <label className="sr-only" htmlFor={`label-${profile.name}`}>
+        Label for {profile.name}
+      </label>
+      <input
+        id={`label-${profile.name}`}
+        value={label}
+        maxLength={60}
+        // biome-ignore lint/a11y/noAutofocus: the field opens because the user asked to edit it
+        autoFocus
+        onChange={(e) => setLabel(e.target.value)}
+        onKeyDown={(e) => e.key === "Escape" && onDone()}
+        placeholder="Work, Personal…"
+        className="h-8 w-48 rounded-md border border-line-strong bg-pane px-2 outline-none focus:outline-2 focus:outline-focus"
+      />
+      <Button size="sm" type="submit" disabled={save.isPending}>
+        Save
+      </Button>
+      <Button size="sm" variant="quiet" onClick={onDone}>
+        Cancel
+      </Button>
+      {save.error ? <span className="text-hot">{save.error.message}</span> : null}
+    </form>
+  );
+}
+
 function RemoveDialog({ profile, onClose }: { profile: ProfileRow | null; onClose: () => void }) {
   const remove = useRpcAction("claude.profiles.remove", [...REFRESH]);
   const toast = useUi((s) => s.toast);
@@ -126,6 +160,7 @@ export function Profiles() {
   const status = useRpc("claude.status", {});
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<ProfileRow | null>(null);
+  const [labelling, setLabelling] = useState<string | null>(null);
 
   if (isLoading) return <Loading />;
   if (error) return <Failure error={error} />;
@@ -151,7 +186,24 @@ export function Profiles() {
             return (
               <li key={p.name} className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3.5">
                 <div className="min-w-[14rem] flex-1">
-                  <ProfileName profile={p} color={cableFor(p.name, profiles)} />
+                  <span className="inline-flex items-center gap-1">
+                    <ProfileName profile={p} color={cableFor(p.name, profiles)} />
+                    {labelling === p.name ? null : (
+                      <button
+                        type="button"
+                        onClick={() => setLabelling(p.name)}
+                        aria-label={p.label ? `Change the label of ${p.name}` : `Label ${p.name}`}
+                        title={p.label ? "Change the label" : "Add a label"}
+                        className="rounded p-1 text-ink-3 hover:bg-hover hover:text-ink"
+                      >
+                        <Pencil size={13} aria-hidden />
+                      </button>
+                    )}
+                  </span>
+                  {labelling === p.name ? (
+                    <LabelForm profile={p} onDone={() => setLabelling(null)} />
+                  ) : null}
+                  {p.account ? <p className="mt-0.5 text-[13px] text-ink-2">{p.account}</p> : null}
                   <p className="mt-0.5 font-mono text-[12px] text-ink-3">
                     {p.dir.replace(/^\/Users\/[^/]+|^\/home\/[^/]+/, "~")}
                     {p.default ? "  (default for a plain `claude`)" : ""}

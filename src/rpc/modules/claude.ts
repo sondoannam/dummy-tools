@@ -2,8 +2,9 @@ import * as path from "node:path";
 import { realClaudeCli } from "../../claude/cli";
 import * as ops from "../../claude/ops";
 import { listSessions } from "../../claude/sessions";
+import { accountOf, setupMatrix } from "../../claude/setup";
 import { legacyLeftovers, loadProfiles, type Profile, storeHome } from "../../claude/store";
-import type { ApplyView, Methods, ProfileView } from "../protocol";
+import type { ApplyView, Methods, ProfileExtraView, ProfileView } from "../protocol";
 import { type CallContext, params, type RpcModule } from "../server";
 
 type Result<M extends keyof Methods> = Methods[M]["result"];
@@ -22,6 +23,14 @@ const view = (name: string, p: Profile): ProfileView => ({
   dir: p.dir,
   default: !!p.default,
 });
+
+const extra = (name: string, p: Profile): ProfileExtraView => {
+  const out: ProfileExtraView = { name };
+  if (p.label) out.label = p.label;
+  const account = accountOf(p);
+  if (account) out.account = account;
+  return out;
+};
 
 function applyView(res: ops.ApplyResult): ApplyView {
   return {
@@ -66,6 +75,20 @@ export const methods: RpcModule["methods"] = {
   "claude.profiles.remove": (raw, call): Result<"claude.profiles.remove"> => {
     const name = params.string(params.object(raw), "name");
     return { profile: view(name, ops.removeProfile(context(call), name)) };
+  },
+
+  "claude.profiles.extra": (): Result<"claude.profiles.extra"> => {
+    const data = loadProfiles(storeHome());
+    return {
+      profiles: Object.entries(data.profiles).map(([name, p]) => extra(name, p)),
+    };
+  },
+
+  "claude.profiles.label": (raw, call): Result<"claude.profiles.label"> => {
+    const p = params.object(raw);
+    const name = params.string(p, "name");
+    const label = params.string(p, "label", true);
+    return { profile: extra(name, ops.setLabel(context(call), name, label)) };
   },
 
   "claude.status": (_p, call): Result<"claude.status"> => ({
@@ -118,6 +141,20 @@ export const methods: RpcModule["methods"] = {
   "claude.backups.list": (_p, call): Result<"claude.backups.list"> => ({
     backups: ops.listBackups(context(call)),
   }),
+
+  "claude.setup.matrix": (_p, call): Result<"claude.setup.matrix"> => setupMatrix(context(call)),
+
+  "claude.setup.toggle": (raw, call): Result<"claude.setup.toggle"> => {
+    const p = params.object(raw);
+    const ctx = context(call);
+    ops.setShare(
+      ctx,
+      params.string(p, "profile"),
+      params.string(p, "item"),
+      params.bool(p, "share"),
+    );
+    return setupMatrix(ctx);
+  },
 
   "claude.backups.restore": (raw, call): Result<"claude.backups.restore"> => {
     const id = params.string(params.object(raw), "id");

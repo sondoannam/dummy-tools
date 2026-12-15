@@ -258,6 +258,34 @@ describe("dummie rpc (built)", () => {
     // Nothing but protocol lines went to stdout (a stray line would have failed JSON.parse)
   });
 
+  it("lists the shared setup, changes what a profile shares and labels it", async () => {
+    await client.result("claude.capture", {});
+    await client.result("claude.profiles.add", { name: "alt", apply: false });
+    type Matrix = { items: { id: string; cells: Record<string, string> }[]; captured: unknown };
+    const matrix = await client.result<Matrix>("claude.setup.matrix", {});
+    expect(matrix.captured).toMatchObject({ from: "main" });
+    const id = matrix.items[0].id;
+    const toggled = await client.result<Matrix>("claude.setup.toggle", {
+      profile: "alt",
+      item: id,
+      share: false,
+    });
+    expect(toggled.items[0].cells.alt).toBe("local");
+    const missing = await client.call("claude.setup.toggle", {
+      profile: "alt",
+      item: "skills/none",
+      share: false,
+    });
+    expect(missing.error?.code).toBe(ErrorCode.NotFound);
+
+    await client.result("claude.profiles.label", { name: "alt", label: "Side" });
+    const extra = await client.result<{ profiles: unknown[] }>("claude.profiles.extra", {});
+    expect(extra.profiles).toContainEqual({ name: "alt", label: "Side" });
+    await client.result("claude.profiles.label", { name: "alt", label: "" });
+    const cleared = await client.result<{ profiles: unknown[] }>("claude.profiles.extra", {});
+    expect(cleared.profiles).toContainEqual({ name: "alt" });
+  });
+
   it("lists sessions with paging", async () => {
     const project = path.join(home, ".claude", "projects", "-work");
     fs.mkdirSync(project, { recursive: true });

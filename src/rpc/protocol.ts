@@ -114,6 +114,33 @@ export interface StrucviewParams {
   format?: TreeFormat;
 }
 
+/** How one profile stands with one item of the shared setup. */
+export type CellState = "shared" | "local" | "differs" | "missing";
+
+export interface SetupItemView {
+  /** `agents`, `CLAUDE.md`, `settings`, `skills/<name>`, `mcp/<server>`, `plugins/<id>`. */
+  id: string;
+  group: string;
+  name: string;
+  /** What the item is, in a few words. */
+  note?: string;
+  /** By profile name. */
+  cells: Record<string, CellState>;
+}
+
+export interface SetupMatrixView {
+  items: SetupItemView[];
+  /** When the store was last captured, and from which profile. */
+  captured: { at: string; from: string } | null;
+}
+
+/** A label the user gave a profile, and the account it is signed in to (decision 0007). */
+export interface ProfileExtraView {
+  name: string;
+  label?: string;
+  account?: string;
+}
+
 /** Every method: its params and its result. */
 export interface Methods {
   "app.hello": {
@@ -127,6 +154,15 @@ export interface Methods {
     result: { profile: ProfileView; apply?: ApplyView };
   };
   "claude.profiles.remove": { params: { name: string }; result: { profile: ProfileView } };
+  "claude.profiles.extra": {
+    params: Record<string, never>;
+    result: { profiles: ProfileExtraView[] };
+  };
+  /** An empty label removes it. */
+  "claude.profiles.label": {
+    params: { name: string; label: string };
+    result: { profile: ProfileExtraView };
+  };
   "claude.status": { params: Record<string, never>; result: { profiles: ProfileStatusView[] } };
   "claude.capture": {
     params: { from?: string };
@@ -141,6 +177,12 @@ export interface Methods {
   };
   "claude.backups.list": { params: Record<string, never>; result: { backups: BackupView[] } };
   "claude.backups.restore": { params: { id: string }; result: RestoreView };
+  "claude.setup.matrix": { params: Record<string, never>; result: SetupMatrixView };
+  /** Share an item or a whole group with a profile, or keep an own copy; apply does the rest. */
+  "claude.setup.toggle": {
+    params: { profile: string; item: string; share: boolean };
+    result: SetupMatrixView;
+  };
   "strucview.tree": { params: StrucviewParams; result: TreeView };
 }
 

@@ -194,21 +194,22 @@ dummie claude continue alt             # newest conversation in this folder, fro
 dummie claude run alt -- --model opus  # or start fresh; arguments after -- go to claude
 ```
 
-| Command                                           | What it does                                                                  |
-| ------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `capture [--from <profile>]`                      | Copy the shareable setup of a profile into the store (default `main`)         |
-| `add <name> [--dir <path>] [--no-apply]`          | Register a profile (default dir `~/.claude-<name>`) and apply the store to it |
-| `apply [profiles...] [--dry-run] [--no-plugins]`  | Bring profiles in line with the store (default: all)                          |
-| `status`                                          | List profiles, whether each is signed in, and what differs from the store     |
-| `run <name> [-- args]`                            | Start `claude` with that profile                                              |
-| `sessions [--all] [--profile <name>] [--json]`    | List saved conversations of every profile for this folder (or all folders)    |
-| `continue <name> [id] [--from <p>] [-- args]`     | Continue a conversation from another profile in `<name>`, as a copy           |
-| `env <name> [--shell bash\|zsh\|fish\|pwsh\|cmd]` | Print the command that points the current shell at a profile                  |
-| `backups [--json]`                                | List the backups that apply, capture and restore kept                         |
-| `restore <id>`                                    | Undo an apply, or put a store snapshot back                                   |
-| `unlock [--force]`                                | Clear the store lock left by a dummie that stopped while writing              |
-| `backup [--out <dir>]`                            | Copy the store to a folder, without the `backups/` snapshots                  |
-| `remove <name>`                                   | Forget a profile (its directory and login stay on disk)                       |
+| Command                                            | What it does                                                                  |
+| -------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `capture [--from <profile>]`                       | Copy the shareable setup of a profile into the store (default `main`)         |
+| `add <name> [--dir <path>] [--no-apply]`           | Register a profile (default dir `~/.claude-<name>`) and apply the store to it |
+| `apply [profiles...] [--dry-run] [--no-plugins]`   | Bring profiles in line with the store (default: all)                          |
+| `share <name> [--skip <items...>] [--include ...]` | Choose what a profile takes from the store; without options, list it          |
+| `status`                                           | List profiles, whether each is signed in, and what differs from the store     |
+| `run <name> [-- args]`                             | Start `claude` with that profile                                              |
+| `sessions [--all] [--profile <name>] [--json]`     | List saved conversations of every profile for this folder (or all folders)    |
+| `continue <name> [id] [--from <p>] [-- args]`      | Continue a conversation from another profile in `<name>`, as a copy           |
+| `env <name> [--shell bash\|zsh\|fish\|pwsh\|cmd]`  | Print the command that points the current shell at a profile                  |
+| `backups [--json]`                                 | List the backups that apply, capture and restore kept                         |
+| `restore <id>`                                     | Undo an apply, or put a store snapshot back                                   |
+| `unlock [--force]`                                 | Clear the store lock left by a dummie that stopped while writing              |
+| `backup [--out <dir>]`                             | Copy the store to a folder, without the `backups/` snapshots                  |
+| `remove <name>`                                    | Forget a profile (its directory and login stay on disk)                       |
 
 How each part is shared:
 
@@ -227,6 +228,13 @@ How each part is shared:
 - **Plugins** you installed from marketplaces are reinstalled with `claude plugin marketplace add`
   and `claude plugin install`. Plugins synced from your claude.ai account (`@synced`) are not
   copied, since they belong to the account.
+
+A profile can leave parts of the store out: `dummie claude share alt --skip skills/review mcp/db`
+keeps that skill and that MCP server as `alt`'s own, and `--include` shares them again. Items are
+`CLAUDE.md`, `keybindings.json`, the folders, `settings`, `skills/<name>`, `mcp/<server>` and
+`plugins/<id>`; `skills`, `mcp` and `plugins` alone stand for all their entries. The next `apply`
+turns a link the profile no longer shares into its own copy (the link goes to the backup); it never
+deletes anything.
 
 What it never does: read, copy or change logins (`.credentials.json`, the macOS Keychain, the
 account keys in `.claude.json`), or switch accounts on its own. `status` only checks that a login

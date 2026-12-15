@@ -106,6 +106,45 @@ to carry on with the newest conversation in this folder (Claude Code copies it).
     );
 
   claude
+    .command("share")
+    .description("choose what a profile takes from the store; without options, list it")
+    .argument("<profile>", "profile name")
+    .option("--skip <items...>", "keep an own copy of these (e.g. skills/foo, mcp, agents)")
+    .option("--include <items...>", "share these from the store again")
+    .addHelpText(
+      "after",
+      `
+Items: CLAUDE.md, keybindings.json, agents, commands, output-styles, hooks, rules,
+settings, skills/<name>, mcp/<server>, plugins/<id>. The groups skills, mcp and
+plugins stand for all their entries. An item a profile stops sharing becomes its
+own copy on the next apply; nothing is deleted.`,
+    )
+    .action(
+      action(async (name: string, options: { skip?: string[]; include?: string[] }) => {
+        const { ops, ctx } = await load();
+        for (const id of options.skip ?? []) ops.setShare(ctx, name, id, false);
+        for (const id of options.include ?? []) ops.setShare(ctx, name, id, true);
+        const { setupMatrix } = await import("../claude/setup");
+        const words = {
+          shared: "shared",
+          local: "own copy",
+          differs: "differs",
+          missing: "not there",
+        };
+        const items = setupMatrix(ctx).items;
+        if (items.length === 0)
+          console.log("The store is empty: run `dummie claude capture` first.");
+        for (const item of items) {
+          const cell = item.cells[name] ?? "missing";
+          console.log(`  ${item.id.padEnd(28)} ${words[cell]}`);
+        }
+        if (options.skip?.length || options.include?.length) {
+          console.log(`Next: \`dummie claude apply ${name}\` to make the profile follow it.`);
+        }
+      }),
+    );
+
+  claude
     .command("status")
     .description("list profiles, whether each is signed in, and what differs from the store")
     .action(
