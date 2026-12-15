@@ -187,6 +187,11 @@ export interface Methods {
     result: { profile: ProfileExtraView };
   };
   "claude.status": { params: Record<string, never>; result: { profiles: ProfileStatusView[] } };
+  /** The line that points a shell at a profile, as `dummie claude env` prints it. */
+  "claude.env": {
+    params: { profile: string; shell?: "bash" | "zsh" | "fish" | "pwsh" | "cmd" };
+    result: { command: string; shell: string };
+  };
   "claude.capture": {
     params: { from?: string };
     result: { copied: string[]; warnings: string[] };

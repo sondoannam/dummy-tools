@@ -3,9 +3,23 @@ import { realClaudeCli } from "../../claude/cli";
 import * as ops from "../../claude/ops";
 import { listSessions, sessionDetail } from "../../claude/sessions";
 import { accountOf, setupMatrix } from "../../claude/setup";
-import { legacyLeftovers, loadProfiles, type Profile, storeHome } from "../../claude/store";
-import type { ApplyView, Methods, ProfileExtraView, ProfileView } from "../protocol";
-import { type CallContext, params, type RpcModule } from "../server";
+import {
+  getProfile,
+  legacyLeftovers,
+  loadProfiles,
+  type Profile,
+  storeHome,
+} from "../../claude/store";
+import {
+  type ApplyView,
+  ErrorCode,
+  type Methods,
+  type ProfileExtraView,
+  type ProfileView,
+} from "../protocol";
+import { type CallContext, params, RpcError, type RpcModule } from "../server";
+
+const SHELLS: ops.Shell[] = ["bash", "zsh", "fish", "pwsh", "cmd"];
 
 type Result<M extends keyof Methods> = Methods[M]["result"];
 
@@ -89,6 +103,17 @@ export const methods: RpcModule["methods"] = {
     const name = params.string(p, "name");
     const label = params.string(p, "label", true);
     return { profile: extra(name, ops.setLabel(context(call), name, label)) };
+  },
+
+  "claude.env": (raw): Result<"claude.env"> => {
+    const p = params.object(raw);
+    const name = params.string(p, "profile");
+    const shell = params.optString(p, "shell") ?? (process.platform === "win32" ? "pwsh" : "bash");
+    if (!SHELLS.includes(shell as ops.Shell)) {
+      throw new RpcError(ErrorCode.InvalidParams, `"shell" must be one of ${SHELLS.join(", ")}`);
+    }
+    const profile = getProfile(loadProfiles(storeHome()), name);
+    return { command: ops.envCommand(profile, shell as ops.Shell), shell };
   },
 
   "claude.status": (_p, call): Result<"claude.status"> => ({
