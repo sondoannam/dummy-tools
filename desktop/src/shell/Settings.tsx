@@ -51,6 +51,8 @@ export function Settings() {
   const setTheme = useUi((s) => s.setTheme);
   const terminal = useUi((s) => s.terminal);
   const setTerminal = useUi((s) => s.setTerminal);
+  const openIn = useUi((s) => s.openIn);
+  const setOpenIn = useUi((s) => s.setOpenIn);
   const claudePath = useUi((s) => s.claudePath);
   const setClaudePath = useUi((s) => s.setClaudePath);
   const terminals = useQuery({ queryKey: ["terminals"], queryFn: listTerminals });
@@ -90,7 +92,18 @@ export function Settings() {
             ))}
           </select>
         </Row>
-        <Row title="Terminal" hint="Where Open and Resume start Claude Code.">
+        <Row title="Open Claude Code in" hint="Where Open and Continue start it.">
+          <select
+            aria-label="Open Claude Code in"
+            className={select}
+            value={openIn}
+            onChange={(e) => setOpenIn(e.target.value === "terminal" ? "terminal" : "app")}
+          >
+            <option value="app">A tab in dummie</option>
+            <option value="terminal">My terminal app</option>
+          </select>
+        </Row>
+        <Row title="Terminal app" hint="Used when Claude Code opens in your terminal app.">
           <select
             aria-label="Terminal"
             className={select}

@@ -1,6 +1,6 @@
 import { Check, Copy, FolderOpen, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import { copyText } from "@/lib/os";
+import { chooseFolder, copyText } from "@/lib/os";
 import { useRpc } from "@/lib/queries";
 import { inTauri } from "@/lib/rpc";
 import { Button, Failure, PageHeader } from "@/shell/ui";
@@ -11,13 +11,6 @@ const FORMATS = [
   { id: "md", title: "Markdown" },
   { id: "json", title: "JSON" },
 ] as const;
-
-async function chooseFolder(): Promise<string | null> {
-  if (!inTauri()) return null;
-  const { open } = await import("@tauri-apps/plugin-dialog");
-  const picked = await open({ directory: true, multiple: false });
-  return typeof picked === "string" ? picked : null;
-}
 
 export function Strucview() {
   const [dir, setDir] = useState("~/code/dummy-tools");

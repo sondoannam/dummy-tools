@@ -138,14 +138,22 @@ describe("screens against the fixtures", () => {
     expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
   });
 
+  it("terminals open a tab per profile and close it again", async () => {
+    show("/terminals");
+    fireEvent.click(await screen.findByRole("button", { name: "work" }));
+    const tab = await screen.findByRole("tab", { name: /^work: home/ });
+    expect(tab.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tabpanel", { name: "work terminal" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close work: home" }));
+    await waitFor(() => expect(screen.queryByRole("tab")).toBeNull());
+    expect(await screen.findByText(/^Open Claude Code with a profile here/)).toBeTruthy();
+  });
+
   it("usage, backups, terminals, settings and the menu bar render", async () => {
     for (const [path, text] of [
       ["/usage", "Alerts"],
       ["/backups", /^Before a restore/],
-      [
-        "/terminals",
-        "Embedded terminals arrive in a later version. Until then, Open and Resume use your own terminal app.",
-      ],
+      ["/terminals", /^Open Claude Code with a profile here/],
       ["/settings", "Theme"],
       ["/menu-bar", "Open dummie"],
     ] as const) {
