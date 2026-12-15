@@ -55,6 +55,16 @@ describe("watchClaude", () => {
     fs.writeFileSync(path.join(profile, "settings.json"), "{}");
     await waitFor(areas, "profiles");
 
+    // Usage lives in the store but is its own area, so it reloads only the usage lists
+    const usage = path.join(store.home, "usage");
+    fs.mkdirSync(usage, { recursive: true });
+    areas.length = 0;
+    await new Promise((r) => setTimeout(r, 400));
+    areas.length = 0;
+    fs.writeFileSync(path.join(usage, "alt.json"), "{}");
+    await waitFor(areas, "usage");
+    expect(areas).not.toContain("store");
+
     expect(fs.readFileSync(store.profiles, "utf8")).toBe(before);
   });
 
