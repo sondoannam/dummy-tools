@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { basename } from "node:path";
 import type { Command } from "commander";
 
 /** Load the profile-sync code only when a `dummie claude` command runs. */
@@ -68,8 +68,8 @@ to carry on with the newest conversation in this folder (Claude Code copies it).
         const { ops, ctx } = await load();
         const profile = ops.addProfile(ctx, name, options.dir);
         console.log(`Added profile "${name}" at ${profile.dir}`);
-        if (options.apply && existsSync(ctx.home)) {
-          report(ops.apply(ctx, [name]), false);
+        if (options.apply && ops.hasStoreContent(ctx)) {
+          await report(ops.apply(ctx, [name]), false);
         }
         console.log(
           `Sign in once with \`dummie claude run ${name}\`, then /login inside Claude Code.`,
@@ -101,7 +101,7 @@ to carry on with the newest conversation in this folder (Claude Code copies it).
         const { loadProfiles } = await import("../claude/store");
         const targets = names.length > 0 ? names : Object.keys(loadProfiles(ctx.home).profiles);
         const res = ops.apply(ctx, targets, { dryRun: options.dryRun, plugins: options.plugins });
-        report(res, !!options.dryRun);
+        await report(res, !!options.dryRun);
       }),
     );
 
@@ -118,8 +118,16 @@ to carry on with the newest conversation in this folder (Claude Code copies it).
           console.log(`${s.name}${tag}  ${s.profile.dir}  ${login}, ${sync}`);
           for (const p of s.pending) console.log(`    - ${p}`);
         }
-        if (!existsSync(ctx.home)) {
+        if (!ops.hasStoreContent(ctx)) {
           console.log("The store is empty: run `dummie claude capture` first.");
+        }
+        const { legacyLeftovers } = await import("../claude/store");
+        const legacy = legacyLeftovers(ctx.home);
+        if (legacy.length > 0) {
+          console.warn(
+            `Warning: dummie 2.1 or older wrote ${legacy.join(", ")} in ${ctx.home}. ` +
+              "This version does not use them: update dummie wherever it is installed.",
+          );
         }
       }),
     );
@@ -260,6 +268,70 @@ to carry on with the newest conversation in this folder (Claude Code copies it).
     );
 
   claude
+    .command("backups")
+    .description("list the backups apply, capture and restore kept")
+    .option("--json", "print JSON")
+    .action(
+      action(async (options: { json?: boolean }) => {
+        const { ops, ctx } = await load();
+        const list = ops.listBackups(ctx);
+        if (options.json) {
+          console.log(JSON.stringify(list, null, 2));
+          return;
+        }
+        if (list.length === 0) {
+          console.log("No backups yet.");
+          return;
+        }
+        for (const b of list) {
+          const what =
+            b.kind === "apply"
+              ? `apply to ${b.profile} (${b.changes} change(s))`
+              : b.kind === "store"
+                ? `store before ${b.label}`
+                : b.kind === "safety"
+                  ? "what a restore replaced"
+                  : "older backup";
+          console.log(`${b.id}  ${what}${b.restorable ? "" : "  (not restorable)"}`);
+        }
+        console.log("Undo one with: dummie claude restore <id>");
+      }),
+    );
+
+  claude
+    .command("restore")
+    .description("put a backup back (what it replaces is kept in a new backup)")
+    .argument("<id>", "backup id from `dummie claude backups`")
+    .action(
+      action(async (id: string) => {
+        const { ops, ctx } = await load();
+        const res = ops.restoreBackup(ctx, id);
+        for (const r of res.restored) console.log(`  restored ${r}`);
+        for (const r of res.removed) console.log(`  removed ${r}`);
+        for (const l of res.left) console.warn(`  left ${l.item}: ${l.reason}`);
+        if (res.restored.length + res.removed.length === 0) console.log("Nothing to put back.");
+        if (res.safety) console.log(`What was there before is kept in ${res.safety}`);
+      }),
+    );
+
+  claude
+    .command("unlock")
+    .description("clear the store lock left by a dummie that stopped while writing")
+    .option("--force", "clear it even though its process is still running")
+    .action(
+      action(async (options: { force?: boolean }) => {
+        const { unlock } = await import("../claude/lock");
+        const { storeHome } = await import("../claude/store");
+        const res = unlock(storeHome(), !!options.force);
+        console.log(
+          res.removed
+            ? `Cleared the lock held by "${res.removed.command}" (pid ${res.removed.pid}).`
+            : "The store is not locked.",
+        );
+      }),
+    );
+
+  claude
     .command("backup")
     .description("copy the store to a folder (mcp.json may hold API keys: keep it private)")
     .option("-o, --out <dir>", "target folder (default ~/.dummie/claude-backup-<time>)")
@@ -319,7 +391,7 @@ interface ReportInput {
   backups: string[];
 }
 
-function report(res: ReportInput, dryRun: boolean): void {
+async function report(res: ReportInput, dryRun: boolean): Promise<void> {
   if (res.applied.length === 0 && res.failed.length === 0) console.log("Everything is in sync.");
   let last = "";
   for (const a of res.applied) {
@@ -335,7 +407,10 @@ function report(res: ReportInput, dryRun: boolean): void {
     console.error("Fix the cause and run `dummie claude apply` again.");
     process.exitCode = 1;
   }
-  if (res.backups.length > 0) console.log(`Replaced files were saved in ${res.backups.join(", ")}`);
+  if (res.backups.length > 0) {
+    console.log(`Backup kept: ${res.backups.map((b) => basename(b)).join(", ")}`);
+    console.log("Undo with `dummie claude restore <id>`.");
+  }
   if (!dryRun && res.applied.some((a) => a.summary.includes("MCP servers"))) {
     console.log("Restart open Claude Code sessions of these profiles to pick up the changes.");
   }

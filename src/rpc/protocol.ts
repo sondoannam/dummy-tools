@@ -1,0 +1,131 @@
+/**
+ * The protocol between `dummie rpc` and the desktop app: JSON-RPC 2.0, one message
+ * per line on stdin and stdout. The app imports these types too, so both sides are
+ * checked against one definition. Params are validated by hand in the server.
+ */
+
+/** A client refuses to work with a server whose major version differs from its own. */
+export const PROTOCOL_VERSION = "1.0.0";
+
+export const ErrorCode = {
+  ParseError: -32700,
+  InvalidRequest: -32600,
+  MethodNotFound: -32601,
+  InvalidParams: -32602,
+  Internal: -32603,
+  /** The client cancelled the request with `$/cancel` before it ran. */
+  Cancelled: -32800,
+  /** The operation failed; the message says why and is safe to show. */
+  Failed: 1,
+  StoreLocked: 2,
+  StoreReadOnly: 3,
+  NotFound: 4,
+  NotRestorable: 5,
+} as const;
+export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
+
+export interface ProfileView {
+  name: string;
+  dir: string;
+  default: boolean;
+}
+
+export interface ProfileStatusView extends ProfileView {
+  exists: boolean;
+  loggedIn: boolean;
+  /** Changes apply would make, in words. */
+  pending: string[];
+}
+
+export interface ActionView {
+  profile: string;
+  summary: string;
+}
+
+export interface ApplyView {
+  /** With dryRun: what would change. */
+  applied: ActionView[];
+  failed: { profile: string; summary: string; error: string }[];
+  warnings: string[];
+  /** Ids of the backups this apply kept. */
+  backups: string[];
+}
+
+export interface SessionView {
+  profile: string;
+  id: string;
+  file: string;
+  cwd?: string;
+  branch?: string;
+  title: string;
+  /** ISO time of the last write. */
+  updated: string;
+  bytes: number;
+  open: boolean;
+}
+
+export interface BackupView {
+  id: string;
+  kind: "apply" | "store" | "safety" | "unknown";
+  created?: string;
+  profile?: string;
+  label?: string;
+  changes?: number;
+  restorable: boolean;
+}
+
+export interface RestoreView {
+  id: string;
+  kind: "apply" | "store";
+  restored: string[];
+  removed: string[];
+  left: { item: string; reason: string }[];
+  /** Id of the backup that keeps what the restore replaced. */
+  safety?: string;
+}
+
+export interface StoreView {
+  /** The store root (`~/.dummie/claude`). */
+  root: string;
+  /** Something was captured. */
+  hasContent: boolean;
+  /** Files an older dummie wrote in the old layout; this core ignores them. */
+  legacy: string[];
+}
+
+/** Every method: its params and its result. */
+export interface Methods {
+  "app.hello": {
+    params: { client?: string; protocol?: string };
+    result: { protocol: string; core: string; standalone: boolean; platform: string };
+  };
+  "claude.store": { params: Record<string, never>; result: StoreView };
+  "claude.profiles.list": { params: Record<string, never>; result: { profiles: ProfileView[] } };
+  "claude.profiles.add": {
+    params: { name: string; dir?: string; apply?: boolean };
+    result: { profile: ProfileView; apply?: ApplyView };
+  };
+  "claude.profiles.remove": { params: { name: string }; result: { profile: ProfileView } };
+  "claude.status": { params: Record<string, never>; result: { profiles: ProfileStatusView[] } };
+  "claude.capture": {
+    params: { from?: string };
+    result: { copied: string[]; warnings: string[] };
+  };
+  /** What apply would change; changes nothing. */
+  "claude.plan": { params: { profiles?: string[]; plugins?: boolean }; result: ApplyView };
+  "claude.apply": { params: { profiles?: string[]; plugins?: boolean }; result: ApplyView };
+  "claude.sessions.list": {
+    params: { profiles?: string[]; cwd?: string; offset?: number; limit?: number };
+    result: { sessions: SessionView[]; total: number };
+  };
+  "claude.backups.list": { params: Record<string, never>; result: { backups: BackupView[] } };
+  "claude.backups.restore": { params: { id: string }; result: RestoreView };
+}
+
+export type Method = keyof Methods;
+
+/** Notifications the server sends without being asked. */
+export interface Notifications {
+  /** A progress line from a running operation. */
+  log: { message: string; request?: number | string };
+}

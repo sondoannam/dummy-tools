@@ -1,7 +1,11 @@
+import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { expandHome, loadConfig } from "../config";
-import { readJson, writeJsonAtomic } from "./fsutil";
+import { notice } from "../output";
+import { StoreError } from "./errors";
+import { linkDir, lstatSafe, movePath, readJson, writeJsonAtomic } from "./fsutil";
+import { withLock } from "./lock";
 
 /** Directories shared by linking. `skills` is linked entry by entry (see SKILL_DIR). */
 export const SHARED_DIRS = ["agents", "commands", "output-styles", "hooks", "rules"] as const;
@@ -20,9 +24,30 @@ export interface Profile {
 }
 
 export interface ProfilesFile {
-  version: 1;
+  /** Store schema that wrote the file (STORE_SCHEMA); older CLIs wrote 1. */
+  version: number;
   profiles: Record<string, Profile>;
 }
+
+/**
+ * Schema 2 keeps every store file in `<root>/v2/`. CLI 2.x reads and writes only
+ * `<root>` itself, where a schema 2 core leaves a `profiles.json` with no profiles,
+ * so an old CLI can neither see nor change what this core manages (plan
+ * 2026-12-15-desktop-app, core item 3).
+ */
+export const STORE_SCHEMA = 2;
+const SCHEMA_DIR = "v2";
+/** Store entries of the schema 1 layout, all directly under the root. */
+const LEGACY_ENTRIES = [
+  "backups",
+  "shared",
+  "settings.base.json",
+  "mcp.json",
+  "plugins.json",
+  "profiles",
+  // Last: it is what 2.x reads, so it moves only once everything else has
+  "profiles.json",
+] as const;
 
 export const DEFAULT_PROFILE = "main";
 
@@ -35,9 +60,14 @@ export function storeHome(): string {
     : path.join(os.homedir(), ".dummie", "claude");
 }
 
-export function storePaths(home = storeHome()) {
+/** Paths of the store whose root is `root` (`~/.dummie/claude`); `home` is the schema 2 folder. */
+export function storePaths(root = storeHome()) {
+  const home = path.join(root, SCHEMA_DIR);
   return {
+    root,
     home,
+    /** What CLI 2.x reads; a schema 2 core keeps it with no profiles. */
+    legacyProfiles: path.join(root, "profiles.json"),
     shared: path.join(home, "shared"),
     settingsBase: path.join(home, "settings.base.json"),
     mcp: path.join(home, "mcp.json"),
@@ -76,16 +106,171 @@ export function validateName(name: string): void {
 
 /** Read profiles.json; with none yet, the default profile `main` points at ~/.claude. */
 export function loadProfiles(home = storeHome()): ProfilesFile {
+  migrateStore(home);
   const file = readJson<ProfilesFile>(storePaths(home).profiles);
   if (file?.profiles) return file;
   return {
-    version: 1,
+    version: STORE_SCHEMA,
     profiles: { [DEFAULT_PROFILE]: { dir: path.join(os.homedir(), ".claude"), default: true } },
   };
 }
 
 export function saveProfiles(data: ProfilesFile, home = storeHome()): void {
-  writeJsonAtomic(storePaths(home).profiles, data);
+  writeJsonAtomic(storePaths(home).profiles, { ...data, version: STORE_SCHEMA });
+}
+
+/**
+ * Run a change to the store: hold the lock, move a schema 1 store first, refuse a
+ * store written by a newer schema, and keep CLI 2.x pointed at an empty layout.
+ */
+export function writeStore<T>(root: string, command: string, fn: () => T): T {
+  return withLock(root, command, () => {
+    migrateStore(root);
+    const paths = storePaths(root);
+    const version = readJson<Partial<ProfilesFile>>(paths.profiles)?.version;
+    if (typeof version === "number" && version > STORE_SCHEMA) {
+      throw new StoreError(
+        "STORE_READ_ONLY",
+        `The store was written by a newer dummie (schema ${version}; this one knows ${STORE_SCHEMA}). ` +
+          "It is read-only here: update dummie to change it.",
+      );
+    }
+    try {
+      return fn();
+    } finally {
+      if (fs.existsSync(paths.home)) keepLegacyEmpty(paths);
+    }
+  });
+}
+
+/** Leave CLI 2.x a profiles.json with no profiles, unless it has written its own since. */
+function keepLegacyEmpty(paths: ReturnType<typeof storePaths>): void {
+  if (!lstatSafe(paths.legacyProfiles)) writeJsonAtomic(paths.legacyProfiles, LEGACY_STUB);
+}
+
+const LEGACY_STUB = { version: 1, profiles: {} };
+
+/** True while `root` still has schema 1 files and no schema 2 folder. */
+export function needsMigration(root: string): boolean {
+  const paths = storePaths(root);
+  if (fs.existsSync(paths.home)) return false;
+  return LEGACY_ENTRIES.some((entry) => lstatSafe(path.join(root, entry)));
+}
+
+/**
+ * Move a schema 1 store into `v2/`. The files are moved into `v2.partial/` first and
+ * the folder is renamed only when all are there, so an interrupted run resumes.
+ * Before the move a copy of the store files goes into `backups/<stamp>-migrate`.
+ */
+export function migrateStore(root: string): boolean {
+  if (!needsMigration(root) && !fs.existsSync(path.join(root, `${SCHEMA_DIR}.partial`))) {
+    return false;
+  }
+  return withLock(root, "migrate", () => {
+    const paths = storePaths(root);
+    if (fs.existsSync(paths.home)) return false; // another process finished it
+    const partial = path.join(root, `${SCHEMA_DIR}.partial`);
+    const resuming = fs.existsSync(partial);
+    fs.mkdirSync(partial, { recursive: true });
+    // Snapshots first, so the copy of this run is not pruned with them
+    const legacyBackups = path.join(root, "backups");
+    if (lstatSafe(legacyBackups)) movePath(legacyBackups, path.join(partial, "backups"));
+    if (!resuming) {
+      const snapshot = path.join(partial, "backups", `${stamp()}-migrate`);
+      const items: string[] = [];
+      for (const entry of ["shared", "settings.base.json", "mcp.json", "plugins.json"]) {
+        const from = path.join(root, entry);
+        if (!lstatSafe(from)) continue;
+        fs.cpSync(from, path.join(snapshot, entry), { recursive: true, verbatimSymlinks: true });
+        items.push(entry);
+      }
+      if (items.length > 0) {
+        writeJsonAtomic(path.join(snapshot, "manifest.json"), {
+          version: 1,
+          kind: "store",
+          label: "migrate",
+          created: new Date().toISOString(),
+          items,
+        });
+      }
+    }
+    for (const entry of LEGACY_ENTRIES) {
+      const from = path.join(root, entry);
+      const to = path.join(partial, entry);
+      if (entry === "backups" || !lstatSafe(from) || lstatSafe(to)) continue;
+      movePath(from, to);
+    }
+    const profilesFile = path.join(partial, "profiles.json");
+    const profiles = readJson<Partial<ProfilesFile>>(profilesFile);
+    if (profiles?.profiles && Object.keys(profiles.profiles).length > 0) {
+      writeJsonAtomic(profilesFile, { ...profiles, version: STORE_SCHEMA });
+    } else {
+      // Nothing registered (or only the empty file left for 2.x): start from the default
+      fs.rmSync(profilesFile, { force: true });
+    }
+    fs.renameSync(partial, paths.home);
+    keepLegacyEmpty(paths);
+    relinkProfiles(root);
+    notice(`Moved the dummie claude store to ${paths.home} (store schema ${STORE_SCHEMA}).`);
+    return true;
+  });
+}
+
+/**
+ * Profiles link into `<root>/shared`, which the move took away: point each such link
+ * at the same place under `v2/shared`. Links to anywhere else are left alone.
+ */
+function relinkProfiles(root: string): void {
+  const paths = storePaths(root);
+  const oldShared = path.join(root, "shared");
+  const data = readJson<Partial<ProfilesFile>>(paths.profiles);
+  const dirs = Object.values(data?.profiles ?? {}).map((p) => p.dir);
+  if (!dirs.some((d) => path.resolve(d) === path.join(os.homedir(), ".claude"))) {
+    dirs.push(path.join(os.homedir(), ".claude")); // the default profile, when not listed
+  }
+  for (const dir of dirs) {
+    const candidates = SHARED_DIRS.map((d) => path.join(dir, d));
+    try {
+      for (const entry of fs.readdirSync(path.join(dir, SKILL_DIR))) {
+        candidates.push(path.join(dir, SKILL_DIR, entry));
+      }
+    } catch {
+      // no skills folder
+    }
+    for (const link of candidates) {
+      if (!lstatSafe(link)?.isSymbolicLink()) continue;
+      const target = path.resolve(path.dirname(link), fs.readlinkSync(link));
+      const rel = path.relative(oldShared, target);
+      if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) continue;
+      try {
+        fs.unlinkSync(link);
+      } catch {
+        fs.rmdirSync(link); // a junction on Windows
+      }
+      linkDir(path.join(paths.shared, rel), link);
+    }
+  }
+}
+
+/**
+ * Store files that an older dummie wrote under the root after the move. A schema 2
+ * core never reads them; they are listed so the user can update that CLI.
+ */
+export function legacyLeftovers(root: string): string[] {
+  const paths = storePaths(root);
+  if (!fs.existsSync(paths.home)) return [];
+  const found: string[] = [];
+  for (const entry of LEGACY_ENTRIES) {
+    const p = path.join(root, entry);
+    if (!lstatSafe(p)) continue;
+    if (entry === "profiles.json") {
+      const data = readJson<Partial<ProfilesFile>>(p);
+      const names = data?.profiles ? Object.keys(data.profiles) : [];
+      if (names.length === 0) continue; // the empty file this core keeps there
+    }
+    found.push(entry);
+  }
+  return found;
 }
 
 /** Own keys only, so names like "constructor" are not mistaken for profiles. */

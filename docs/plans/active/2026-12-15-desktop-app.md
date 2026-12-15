@@ -4,7 +4,7 @@ Date: 2026-12-15
 
 ## Status
 
-Active (plan only; waiting for the owner's review before any code)
+Active. The owner approved the plan on 2026-12-15; M0 is in progress.
 
 ## Outcome
 
@@ -431,9 +431,16 @@ before the large claude module depends on them.
 - [x] Research: Tauri 2 sidecar, tray, updater and signing; Claude Code status line
       usage fields; existing account switchers.
 - [x] Plan and decision 0006 (Proposed).
-- [ ] Owner review of this plan.
+- [x] Owner review of this plan (approved 2026-12-15, GitHub Releases only).
 - [ ] Decision 0007: show the account email and organization of a profile.
-- [ ] M0 to M7.
+- [x] M0 core: store lock and `unlock`, schema 2 store in `v2/` with migration
+      (links of existing profiles are pointed at the moved store), apply
+      manifests, `restoreBackup`, `backups` and `restore` commands, `dummie rpc`
+      with protocol tests against the built CLI, and `scripts/e2e-legacy.mjs`
+      (CI job `legacy-store`) proving that 2.1.1 from npm cannot change the
+      schema 2 store. The migration test with an excluded skill follows with
+      selective sharing (M2).
+- [ ] M1 to M7.
 
 ## Decisions
 

@@ -204,6 +204,9 @@ dummie claude run alt -- --model opus  # or start fresh; arguments after -- go t
 | `sessions [--all] [--profile <name>] [--json]`    | List saved conversations of every profile for this folder (or all folders)    |
 | `continue <name> [id] [--from <p>] [-- args]`     | Continue a conversation from another profile in `<name>`, as a copy           |
 | `env <name> [--shell bash\|zsh\|fish\|pwsh\|cmd]` | Print the command that points the current shell at a profile                  |
+| `backups [--json]`                                | List the backups that apply, capture and restore kept                         |
+| `restore <id>`                                    | Undo an apply, or put a store snapshot back                                   |
+| `unlock [--force]`                                | Clear the store lock left by a dummie that stopped while writing              |
 | `backup [--out <dir>]`                            | Copy the store to a folder, without the `backups/` snapshots                  |
 | `remove <name>`                                   | Forget a profile (its directory and login stay on disk)                       |
 
@@ -216,7 +219,7 @@ How each part is shared:
 - **`CLAUDE.md` and `keybindings.json`** are copied (editors that save by replacing the file
   would break a link). Edit them in one profile, then `capture --from <profile>` and `apply`.
 - **`settings.json`** comes from `settings.base.json`, merged with
-  `~/.dummie/claude/profiles/<name>/settings.override.json` when that file exists.
+  `~/.dummie/claude/v2/profiles/<name>/settings.override.json` when that file exists.
   `enabledPlugins` and `extraKnownMarketplaces` stay as each profile has them.
 - **MCP servers**: only the `mcpServers` key of `.claude.json` is replaced. Account details,
   project trust and everything else in that file are left alone. `mcp.json` in the store can hold
@@ -253,9 +256,18 @@ and starts Claude Code in the folder the conversation was recorded in. Two costs
 
 `dummie` only reads the start of each transcript to list it; it never copies, moves or edits one.
 
-Every `apply` moves whatever it replaces to `~/.dummie/claude/backups/` first (the 20 newest
-snapshots are kept), and `--dry-run` shows the changes without making them. Close Claude Code
-sessions of a profile before applying to it, since Claude Code writes `.claude.json` too.
+Every `apply` moves whatever it replaces to `~/.dummie/claude/v2/backups/` first and records
+what it created and replaced (the 20 newest backups are kept). `dummie claude backups` lists them
+and `dummie claude restore <id>` undoes one: what the restore takes away goes into a new backup,
+and a file you changed after the apply is left as it is. `--dry-run` shows the changes without
+making them. Close Claude Code sessions of a profile before applying to it, since Claude Code
+writes `.claude.json` too.
+
+After 2.1 the store lives in `~/.dummie/claude/v2/`, and the first run of a newer `dummie` moves
+an older store there (with a snapshot) and points the profiles' links at it. Update `dummie`
+everywhere you use it: a `dummie` of 2.1 or older sees no profiles afterwards, and `status` warns when one has
+written files in the old place. Only one `dummie` changes the store at a time; if one stopped
+halfway, `dummie claude unlock` clears its lock.
 
 ## Global Options
 

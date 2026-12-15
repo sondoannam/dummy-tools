@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -9,6 +10,7 @@ import {
   marketplaceSource,
   type PluginInfo,
 } from "./cli";
+import { StoreError } from "./errors";
 import {
   deepEqual,
   deepMerge,
@@ -40,6 +42,7 @@ import {
   storeHome,
   storePaths,
   validateName,
+  writeStore,
 } from "./store";
 
 /** Marketplaces by name, as `claude plugin marketplace add` sources, and plugin ids. */
@@ -69,6 +72,10 @@ export interface CaptureResult {
 
 /** Copy the shareable parts of a profile into the store. Never reads credentials. */
 export function capture(ctx: Context, from = DEFAULT_PROFILE): CaptureResult {
+  return writeStore(ctx.home, "capture", () => captureLocked(ctx, from));
+}
+
+function captureLocked(ctx: Context, from: string): CaptureResult {
   const store = storePaths(ctx.home);
   const profiles = loadProfiles(ctx.home);
   const profile = getProfile(profiles, from);
@@ -178,7 +185,43 @@ export function capturePlugins(cli: ClaudeCli, env: NodeJS.ProcessEnv): PluginsF
 export interface Action {
   profile: string;
   summary: string;
-  run: (backupDir: () => string) => void;
+  run: (io: ActionIO) => void;
+}
+
+/** What an action may use while it runs. */
+export interface ActionIO {
+  /** The backup folder of this apply, created on first use. */
+  backup: () => string;
+  /** Note a change in the apply's manifest, so `restoreBackup` can undo it. */
+  record: (entry: ManifestEntry) => void;
+}
+
+/**
+ * One change an apply made. A path entry without `backup` was created where nothing
+ * stood; one with `backup` replaced what is now kept at that path inside the backup.
+ */
+export type ManifestEntry =
+  | {
+      op: "path";
+      path: string;
+      kind: "link" | "file" | "dir";
+      /** For a link: what it points at. */
+      target?: string;
+      /** For a file: SHA-256 of the content written. */
+      sha256?: string;
+      backup?: string;
+    }
+  | { op: "mcp"; path: string; backup?: string }
+  | { op: "marketplace"; name: string }
+  | { op: "plugin"; id: string };
+
+export interface ApplyManifest {
+  version: 1;
+  kind: "apply";
+  profile: string;
+  dir: string;
+  created: string;
+  entries: ManifestEntry[];
 }
 
 export interface Plan {
@@ -206,28 +249,43 @@ export function planProfile(
   const rel = (p: string) => path.relative(profile.dir, p) || ".";
 
   if (!fs.existsSync(profile.dir)) {
-    add(`create ${profile.dir}`, () => fs.mkdirSync(profile.dir, { recursive: true }));
+    add(`create ${profile.dir}`, (io) => {
+      fs.mkdirSync(profile.dir, { recursive: true });
+      io.record({ op: "path", path: profile.dir, kind: "dir" });
+    });
   }
 
   const linkTo = (target: string, source: string, fresh = false) => {
     if (!fresh && isLinkTo(target, source)) return;
+    const link = { op: "path", path: target, kind: "link", target: source } as const;
     if (!fresh && lstatSafe(target)) {
-      add(`replace ${rel(target)} with a link to the store (old copy kept in backup)`, (b) => {
-        movePath(target, path.join(b(), rel(target)));
+      add(`replace ${rel(target)} with a link to the store (old copy kept in backup)`, (io) => {
+        movePath(target, path.join(io.backup(), rel(target)));
+        // Recorded before linking: if linking fails, restore still brings the old copy back
+        io.record({ ...link, backup: rel(target) });
         linkDir(source, target);
       });
     } else {
-      add(`link ${rel(target)}`, () => linkDir(source, target));
+      add(`link ${rel(target)}`, (io) => {
+        const parents = missingParents(target);
+        linkDir(source, target);
+        recordDirs(io, parents);
+        io.record(link);
+      });
     }
   };
 
   const copyTo = (target: string, source: string, fresh = false) => {
     if (!fresh && sameFileContent(target, source)) return;
     const exists = !fresh && !!lstatSafe(target);
-    add(`${exists ? "update" : "create"} ${rel(target)}`, (b) => {
-      if (exists) movePath(target, path.join(b(), rel(target)));
+    add(`${exists ? "update" : "create"} ${rel(target)}`, (io) => {
+      const backup = exists ? rel(target) : undefined;
+      if (backup) movePath(target, path.join(io.backup(), backup));
+      const parents = missingParents(target);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.copyFileSync(source, target);
+      recordDirs(io, parents);
+      io.record({ op: "path", path: target, kind: "file", sha256: fileSha(target), backup });
     });
   };
 
@@ -243,7 +301,7 @@ export function planProfile(
     const replaceFolder = !!st && (st.isSymbolicLink() || !st.isDirectory());
     if (replaceFolder) {
       // skills/ must be a real folder so skills/synced stays with the account
-      add(`replace ${SKILL_DIR} with a folder (old one kept in backup)`, (b) => {
+      add(`replace ${SKILL_DIR} with a folder (old one kept in backup)`, (io) => {
         // Resolve first: a relative link no longer points anywhere once it is moved
         let oldTarget: string | undefined;
         try {
@@ -251,7 +309,8 @@ export function planProfile(
         } catch {
           oldTarget = undefined; // a broken link has nothing to keep
         }
-        movePath(skills, path.join(b(), SKILL_DIR));
+        movePath(skills, path.join(io.backup(), SKILL_DIR));
+        io.record({ op: "path", path: skills, kind: "dir", backup: SKILL_DIR });
         fs.mkdirSync(skills, { recursive: true });
         // Account entries (skills/synced) stay with this profile, not in the backup
         for (const entry of ACCOUNT_SKILL_ENTRIES) {
@@ -312,9 +371,16 @@ function planSettings(
   if (deepEqual(current, desired)) return;
 
   const exists = fs.existsSync(file);
-  add(`${exists ? "update" : "create"} settings.json`, (b) => {
-    if (exists) fs.copyFileSync(file, path.join(ensureDir(b()), "settings.json"));
+  add(`${exists ? "update" : "create"} settings.json`, (io) => {
+    if (exists) fs.copyFileSync(file, path.join(ensureDir(io.backup()), "settings.json"));
     writeJsonAtomic(file, desired);
+    io.record({
+      op: "path",
+      path: file,
+      kind: "file",
+      sha256: fileSha(file),
+      backup: exists ? "settings.json" : undefined,
+    });
   });
 }
 
@@ -338,20 +404,21 @@ function planMcp(
   if (deepEqual(current?.mcpServers ?? {}, store.mcpServers)) return;
 
   const names = Object.keys(store.mcpServers);
-  add(`set MCP servers in ${displayPath(file)} (${names.join(", ") || "none"})`, (b) => {
+  add(`set MCP servers in ${displayPath(file)} (${names.join(", ") || "none"})`, (io) => {
     // Re-read right before writing: Claude Code writes this file too
     const latest = readJson<Json>(file);
     if (latest) {
       // Keep only what this step replaces: the rest of the file is account data
       const had = Object.hasOwn(latest, "mcpServers");
       writeJsonAtomic(
-        path.join(ensureDir(b()), "mcp-servers.json"),
+        path.join(ensureDir(io.backup()), "mcp-servers.json"),
         { file: displayPath(file), hadMcpServers: had, mcpServers: latest.mcpServers ?? null },
         0o600,
       );
     }
     const mode = latest ? fs.statSync(file).mode & 0o777 : 0o600;
     writeJsonAtomic(file, { ...(latest ?? {}), mcpServers: store.mcpServers }, mode);
+    io.record({ op: "mcp", path: file, backup: latest ? "mcp-servers.json" : undefined });
   });
 }
 
@@ -390,11 +457,19 @@ function planPlugins(
     }
   for (const [name, source] of Object.entries(wanted.marketplaces)) {
     if (!haveMarkets.has(name)) {
-      add(`add plugin marketplace ${name} (${source})`, () => cli.addMarketplace(source, env));
+      add(`add plugin marketplace ${name} (${source})`, (io) => {
+        cli.addMarketplace(source, env);
+        io.record({ op: "marketplace", name });
+      });
     }
   }
   for (const id of wanted.plugins) {
-    if (!havePlugins.has(id)) add(`install plugin ${id}`, () => cli.installPlugin(id, env));
+    if (!havePlugins.has(id)) {
+      add(`install plugin ${id}`, (io) => {
+        cli.installPlugin(id, env);
+        io.record({ op: "plugin", id });
+      });
+    }
   }
 }
 
@@ -412,9 +487,18 @@ export function apply(
   names: string[],
   options: PlanOptions & { dryRun?: boolean } = {},
 ): ApplyResult {
+  if (options.dryRun) return applyLocked(ctx, names, options);
+  return writeStore(ctx.home, "apply", () => applyLocked(ctx, names, options));
+}
+
+function applyLocked(
+  ctx: Context,
+  names: string[],
+  options: PlanOptions & { dryRun?: boolean },
+): ApplyResult {
   const profiles = loadProfiles(ctx.home);
   const store = storePaths(ctx.home);
-  if (!fs.existsSync(store.home)) {
+  if (!hasStoreContent(ctx)) {
     throw new Error("The store is empty: run `dummie claude capture` first");
   }
   const result: ApplyResult = { applied: [], failed: [], warnings: [], backups: [] };
@@ -436,9 +520,25 @@ export function apply(
       }
       return backup;
     };
+    // Every apply that changes something keeps a manifest, even one that only creates
+    const manifest: ApplyManifest = {
+      version: 1,
+      kind: "apply",
+      profile: name,
+      dir: profile.dir,
+      created: new Date().toISOString(),
+      entries: [],
+    };
+    const io: ActionIO = {
+      backup: backupDir,
+      record: (entry) => {
+        manifest.entries.push(entry);
+        writeJsonAtomic(path.join(backupDir(), MANIFEST), manifest);
+      },
+    };
     for (const action of plan.actions) {
       try {
-        action.run(backupDir);
+        action.run(io);
         result.applied.push(action);
       } catch (error) {
         result.failed.push({ profile: name, summary: action.summary, error: errorMessage(error) });
@@ -462,7 +562,7 @@ export interface ProfileStatus {
 
 export function status(ctx: Context): ProfileStatus[] {
   const profiles = loadProfiles(ctx.home);
-  const storeExists = fs.existsSync(storePaths(ctx.home).home);
+  const storeExists = hasStoreContent(ctx);
   return Object.entries(profiles.profiles).map(([name, profile]) => {
     const exists = fs.existsSync(profile.dir);
     const pending = storeExists
@@ -487,6 +587,10 @@ function hasLogin(profile: Profile): boolean {
 
 export function addProfile(ctx: Context, name: string, dir?: string): Profile {
   validateName(name);
+  return writeStore(ctx.home, "add", () => addProfileLocked(ctx, name, dir));
+}
+
+function addProfileLocked(ctx: Context, name: string, dir?: string): Profile {
   const profiles = loadProfiles(ctx.home);
   if (hasProfile(profiles, name)) throw new Error(`Profile "${name}" already exists`);
   const resolved = path.resolve(expandHome(dir ?? path.join(os.homedir(), `.claude-${name}`)));
@@ -502,6 +606,10 @@ export function addProfile(ctx: Context, name: string, dir?: string): Profile {
 }
 
 export function removeProfile(ctx: Context, name: string): Profile {
+  return writeStore(ctx.home, "remove", () => removeProfileLocked(ctx, name));
+}
+
+function removeProfileLocked(ctx: Context, name: string): Profile {
   const profiles = loadProfiles(ctx.home);
   const profile = getProfile(profiles, name);
   if (profile.default) throw new Error(`"${name}" is the default profile (~/.claude) and stays`);
@@ -553,14 +661,320 @@ export function backupStore(ctx: Context, out?: string): string {
   return target;
 }
 
+// ---------------------------------------------------------------- backups
+
+/** Each backup folder that can be restored holds this file. */
+const MANIFEST = "manifest.json";
+
+/** A copy of the store's own files, taken before capture, migration and restore. */
+export interface StoreManifest {
+  version: 1;
+  kind: "store";
+  label: string;
+  created: string;
+  /** Names of the store files the snapshot holds; the others did not exist. */
+  items: string[];
+}
+
+/** Written into the folder where a restore moved what it took away. */
+interface SafetyManifest {
+  version: 1;
+  kind: "safety";
+  of: string;
+  created: string;
+}
+
+export interface BackupInfo {
+  /** Folder name inside backups/, used to restore it. */
+  id: string;
+  kind: "apply" | "store" | "safety" | "unknown";
+  /** ISO time it was made, when known. */
+  created?: string;
+  /** For an apply backup: the profile it changed. */
+  profile?: string;
+  /** For a store snapshot: what took it (capture, migrate, restore). */
+  label?: string;
+  /** How many changes an apply backup can undo. */
+  changes?: number;
+  restorable: boolean;
+}
+
+/** Backups of the store, newest first. */
+export function listBackups(ctx: Context): BackupInfo[] {
+  loadProfiles(ctx.home); // moves a schema 1 store first
+  const dir = storePaths(ctx.home).backups;
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .filter((id) => fs.statSync(path.join(dir, id)).isDirectory())
+    .sort()
+    .reverse()
+    .map((id) => describeBackup(dir, id));
+}
+
+function describeBackup(dir: string, id: string): BackupInfo {
+  let manifest: Partial<ApplyManifest | StoreManifest | SafetyManifest> | undefined;
+  try {
+    manifest = readJson(path.join(dir, id, MANIFEST));
+  } catch {
+    manifest = undefined;
+  }
+  switch (manifest?.kind) {
+    case "apply": {
+      const m = manifest as Partial<ApplyManifest>;
+      return {
+        id,
+        kind: "apply",
+        created: m.created,
+        profile: m.profile,
+        changes: m.entries?.length ?? 0,
+        restorable: Array.isArray(m.entries) && typeof m.dir === "string",
+      };
+    }
+    case "store": {
+      const m = manifest as Partial<StoreManifest>;
+      return {
+        id,
+        kind: "store",
+        created: m.created,
+        label: m.label,
+        restorable: Array.isArray(m.items),
+      };
+    }
+    case "safety":
+      return { id, kind: "safety", created: manifest.created, restorable: false };
+    default:
+      // Made before manifests existed (2.1 and older): kept for reference only
+      return { id, kind: "unknown", restorable: false };
+  }
+}
+
+export interface RestoreResult {
+  id: string;
+  kind: "apply" | "store";
+  /** Paths put back from the backup. */
+  restored: string[];
+  /** Paths the apply had created, moved into the safety folder. */
+  removed: string[];
+  /** What was left as it is, and why. */
+  left: { item: string; reason: string }[];
+  /** Where the state from before the restore was kept. */
+  safety?: string;
+}
+
+/**
+ * Put a backup back. A store snapshot replaces the store's files; an apply backup
+ * undoes that apply in its profile. Whatever the restore replaces or removes is kept
+ * in a new backup folder first, so nothing is deleted.
+ */
+export function restoreBackup(ctx: Context, id: string): RestoreResult {
+  return writeStore(ctx.home, "restore", () => {
+    const backups = storePaths(ctx.home).backups;
+    if (
+      !/^[\w.-]+$/.test(id) ||
+      id === "." ||
+      id === ".." ||
+      !fs.existsSync(path.join(backups, id))
+    ) {
+      throw new StoreError("NOT_FOUND", `No backup named "${id}"`);
+    }
+    const info = describeBackup(backups, id);
+    if (!info.restorable) {
+      throw new StoreError(
+        "NOT_RESTORABLE",
+        info.kind === "safety"
+          ? `"${id}" holds what an earlier restore replaced; copy files from it by hand if needed`
+          : `"${id}" was made before backups recorded their changes, so it cannot be restored automatically`,
+      );
+    }
+    const source = path.join(backups, id);
+    const manifest = readJson<ApplyManifest | StoreManifest>(path.join(source, MANIFEST));
+    if (manifest?.kind === "store") return restoreStore(ctx, id, source, manifest);
+    return restoreApply(ctx, id, source, manifest as ApplyManifest);
+  });
+}
+
+function restoreStore(
+  ctx: Context,
+  id: string,
+  source: string,
+  manifest: StoreManifest,
+): RestoreResult {
+  const result: RestoreResult = { id, kind: "store", restored: [], removed: [], left: [] };
+  // No pruning here: it could delete the very backup being restored
+  result.safety = snapshotStore(ctx.home, "before-restore", false);
+  for (const item of storeItems(ctx.home)) {
+    const name = path.basename(item);
+    const kept = path.join(source, name);
+    const wanted = manifest.items.includes(name) && !!lstatSafe(kept);
+    if (lstatSafe(item)) {
+      fs.rmSync(item, { recursive: true, force: true });
+      if (!wanted) result.removed.push(name);
+    }
+    if (wanted) {
+      fs.cpSync(kept, item, { recursive: true, verbatimSymlinks: true });
+      if (name === "mcp.json") fs.chmodSync(item, 0o600);
+      result.restored.push(name);
+    }
+  }
+  return result;
+}
+
+function restoreApply(
+  ctx: Context,
+  id: string,
+  source: string,
+  manifest: ApplyManifest,
+): RestoreResult {
+  const result: RestoreResult = { id, kind: "apply", restored: [], removed: [], left: [] };
+  const safetyDir = path.join(
+    storePaths(ctx.home).backups,
+    `${stamp()}-restore-${manifest.profile}`,
+  );
+  const safety = () => {
+    if (!result.safety) {
+      ensureDir(safetyDir);
+      const note: SafetyManifest = {
+        version: 1,
+        kind: "safety",
+        of: id,
+        created: new Date().toISOString(),
+      };
+      writeJsonAtomic(path.join(safetyDir, MANIFEST), note);
+      result.safety = safetyDir;
+    }
+    return safetyDir;
+  };
+  const inside = (base: string, rel: string) => {
+    const full = path.resolve(base, rel);
+    const r = path.relative(base, full);
+    if (r === "" || r.startsWith("..") || path.isAbsolute(r)) {
+      throw new Error(`The backup's record points outside it: ${rel}`);
+    }
+    return full;
+  };
+  const relName = (p: string) => {
+    const r = path.relative(manifest.dir, p);
+    return r && !r.startsWith("..") && !path.isAbsolute(r) ? r : path.basename(p);
+  };
+  // Keep what is there now, then take it away
+  const moveAside = (p: string) => {
+    // A folder may come back after things inside it were moved aside: keep both
+    let to = path.join(safety(), relName(p));
+    for (let n = 2; lstatSafe(to); n++) to = path.join(safety(), `${relName(p)}.${n}`);
+    movePath(p, to);
+  };
+
+  for (const entry of [...manifest.entries].reverse()) {
+    try {
+      switch (entry.op) {
+        case "path": {
+          const shown = displayPath(entry.path);
+          if (entry.backup) {
+            const kept = inside(source, entry.backup);
+            if (!lstatSafe(kept)) {
+              result.left.push({ item: shown, reason: "its copy is missing from the backup" });
+              break;
+            }
+            if (lstatSafe(entry.path)) moveAside(entry.path);
+            fs.mkdirSync(path.dirname(entry.path), { recursive: true });
+            fs.cpSync(kept, entry.path, { recursive: true, verbatimSymlinks: true });
+            result.restored.push(shown);
+          } else if (!lstatSafe(entry.path)) {
+            // already gone
+          } else if (entry.kind === "dir") {
+            if (fs.readdirSync(entry.path).length === 0) {
+              fs.rmdirSync(entry.path);
+              result.removed.push(shown);
+            } else {
+              result.left.push({ item: shown, reason: "it is not empty" });
+            }
+          } else if (
+            (entry.kind === "link" && entry.target && isLinkTo(entry.path, entry.target)) ||
+            (entry.kind === "file" &&
+              fs.statSync(entry.path).isFile() &&
+              entry.sha256 === fileSha(entry.path))
+          ) {
+            moveAside(entry.path);
+            result.removed.push(shown);
+          } else {
+            result.left.push({ item: shown, reason: "it changed after the apply" });
+          }
+          break;
+        }
+        case "mcp": {
+          const shown = displayPath(entry.path);
+          const latest = readJson<Json>(entry.path);
+          if (!latest) {
+            result.left.push({ item: shown, reason: "the file is gone" });
+            break;
+          }
+          writeJsonAtomic(
+            path.join(safety(), "mcp-servers.json"),
+            {
+              file: shown,
+              hadMcpServers: "mcpServers" in latest,
+              mcpServers: latest.mcpServers ?? null,
+            },
+            0o600,
+          );
+          const kept = entry.backup
+            ? readJson<{ hadMcpServers?: boolean; mcpServers?: unknown }>(
+                inside(source, entry.backup),
+              )
+            : undefined;
+          const next = { ...latest };
+          if (kept?.hadMcpServers) next.mcpServers = kept.mcpServers;
+          else delete next.mcpServers;
+          if (!entry.backup && Object.keys(next).length === 0) {
+            // The apply created the file and nothing else was written to it since
+            moveAside(entry.path);
+            result.removed.push(shown);
+            break;
+          }
+          writeJsonAtomic(entry.path, next, fs.statSync(entry.path).mode & 0o777);
+          result.restored.push(`${shown} (MCP servers)`);
+          break;
+        }
+        case "marketplace":
+          result.left.push({
+            item: `plugin marketplace ${entry.name}`,
+            reason: "plugins are not undone; remove it with `claude plugin marketplace remove`",
+          });
+          break;
+        case "plugin":
+          result.left.push({
+            item: `plugin ${entry.id}`,
+            reason: "plugins are not undone; remove it with `claude plugin uninstall`",
+          });
+          break;
+      }
+    } catch (error) {
+      const item = "path" in entry ? displayPath(entry.path) : entry.op;
+      result.left.push({ item, reason: errorMessage(error) });
+    }
+  }
+  return result;
+}
+
 // ---------------------------------------------------------------- helpers
 
-function snapshotStore(home: string, label: string) {
+/** True once something was captured: profiles alone do not make a store. */
+export function hasStoreContent(ctx: Context): boolean {
+  loadProfiles(ctx.home); // moves a schema 1 store first
+  return storeItems(ctx.home).some((p) => fs.existsSync(p));
+}
+
+/** The store files a snapshot holds, by name inside the store folder. */
+function storeItems(home: string): string[] {
   const store = storePaths(home);
-  const items = [store.shared, store.settingsBase, store.mcp, store.plugins].filter((p) =>
-    fs.existsSync(p),
-  );
-  if (items.length === 0) return;
+  return [store.shared, store.settingsBase, store.mcp, store.plugins];
+}
+
+function snapshotStore(home: string, label: string, prune = true): string | undefined {
+  const store = storePaths(home);
+  const items = storeItems(home).filter((p) => fs.existsSync(p));
+  if (items.length === 0) return undefined;
   const dir = path.join(store.backups, `${stamp()}-${label}`);
   for (const item of items) {
     fs.cpSync(item, path.join(dir, path.basename(item)), {
@@ -568,7 +982,35 @@ function snapshotStore(home: string, label: string) {
       verbatimSymlinks: true,
     });
   }
-  pruneBackups(store.backups);
+  const manifest: StoreManifest = {
+    version: 1,
+    kind: "store",
+    label,
+    created: new Date().toISOString(),
+    items: items.map((p) => path.basename(p)),
+  };
+  writeJsonAtomic(path.join(dir, MANIFEST), manifest);
+  if (prune) pruneBackups(store.backups);
+  return dir;
+}
+
+/** Folders above `p` that do not exist yet, outermost first. */
+function missingParents(p: string): string[] {
+  const out: string[] = [];
+  for (let dir = path.dirname(p); !lstatSafe(dir); dir = path.dirname(dir)) {
+    out.unshift(dir);
+    if (path.dirname(dir) === dir) break;
+  }
+  return out;
+}
+
+/** Record folders an action created on the way, so restore can remove them when empty. */
+function recordDirs(io: ActionIO, dirs: string[]): void {
+  for (const dir of dirs) io.record({ op: "path", path: dir, kind: "dir" });
+}
+
+function fileSha(file: string): string {
+  return createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 }
 
 function pruneBackups(dir: string) {
