@@ -492,7 +492,23 @@ before the large claude module depends on them.
       hands its requests to the main window. Ctrl+K inside a tab goes to the shell.
       The smoke run starts a tab that echoes a word and waits for it. Waiting for CI
       and review.
-- [ ] M7.
+- [ ] M7 packaging and updates: release-please has a second package, `desktop`
+      (tags `desktop-vX.Y.Z`, versions in `package.json`, `tauri.conf.json` and
+      `Cargo.toml`), and the CLI package skips commits that touch only `desktop/`.
+      `desktop-release.yml` builds the universal `.dmg` (sidecar joined with `lipo`,
+      signed ad hoc, hardened runtime off), the Windows `.exe` and `.msi` and the
+      Linux `.AppImage` and `.deb`, starts each built app once, writes `latest.json`
+      (`desktop/scripts/updater-manifest.mjs`) and `SHA256SUMS`, publishes the release
+      with `--latest=false` and then uploads `latest.json` to `desktop-latest`. Pull
+      requests that touch it run it with a throwaway key and publish nothing. The
+      updater settings exist only in release builds (`release-config.mjs`, passed with
+      `--config`), so local builds say they do not update themselves; release builds
+      require the signed version in each signature. Settings show the version, check
+      and install with a restart; the main window checks at start and every 12 hours
+      and notifies once per version. `install.sh` and `install.ps1` take the newest
+      `v*` release and fall back to `latest`. Install notes in the README; key setup in
+      PUBLISHING.md. Still to do: the owner makes the updater key and adds it to the
+      repository. Waiting for CI and review.
 
 ## Decisions
 
@@ -548,6 +564,7 @@ Defaults are taken unless the owner says otherwise.
   from GitHub Releases themselves (2026-12-15).
 - Updater signing key: the owner generates it (`tauri signer generate`) and adds it
   as a repository secret at M7; the key never leaves the owner's machine otherwise.
+  Steps in PUBLISHING.md ("The desktop app's updater key").
 - Account label (decision 0007): default propose it at M2.
 
 ## Validation
