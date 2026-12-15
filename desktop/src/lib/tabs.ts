@@ -75,7 +75,40 @@ interface Session {
   term: import("@xterm/xterm").Terminal;
   fit: import("@xterm/addon-fit").FitAddon;
   pty: number | null;
+  input: PtyInput;
   observer: ResizeObserver | null;
+}
+
+/**
+ * What the terminal sends to its pty: keystrokes and the terminal's own answers.
+ * Windows' ConPTY asks where the cursor is as soon as it starts, before the pty's
+ * id has come back, and waits for the answer; so what comes early is kept and
+ * sent once the pty is there.
+ */
+export class PtyInput {
+  private id: number | null = null;
+  private early: string[] = [];
+  private ended = false;
+
+  constructor(private readonly send: (id: number, data: string) => void) {}
+
+  write(data: string): void {
+    if (this.ended) return;
+    if (this.id === null) this.early.push(data);
+    else this.send(this.id, data);
+  }
+
+  ready(id: number): void {
+    this.id = id;
+    for (const data of this.early.splice(0)) this.send(id, data);
+  }
+
+  /** The pty is gone: nothing more is sent or kept. */
+  end(): void {
+    this.ended = true;
+    this.id = null;
+    this.early = [];
+  }
 }
 
 const sessions = new Map<string, Session>();
@@ -128,6 +161,7 @@ async function start(tab: Tab, session: Session): Promise<void> {
       return;
     }
     session.pty = null;
+    session.input.end();
     const code = event.code === null ? "" : ` (exit code ${event.code})`;
     term.write(
       `\r\n\x1b[90m[The shell ended${code}. Close this tab or open a new one.]\x1b[0m\r\n`,
@@ -152,8 +186,10 @@ async function start(tab: Tab, session: Session): Promise<void> {
       void invoke("pty_kill", { id: session.pty });
       return;
     }
+    session.input.ready(session.pty);
     mark(tab.key, "running");
   } catch (error) {
+    session.input.end();
     term.write(`\x1b[31mCould not start: ${String(error)}\x1b[0m\r\n`);
     mark(tab.key, "failed", String(error));
   }
@@ -184,7 +220,10 @@ export async function attach(key: string, container: HTMLElement): Promise<() =>
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
-    session = { host, term, fit, pty: null, observer: null };
+    const input = new PtyInput((id, data) => {
+      void invoke("pty_write", { id, data }).catch(() => {});
+    });
+    session = { host, term, fit, pty: null, input, observer: null };
     sessions.set(key, session);
     container.appendChild(host);
     term.open(host);
@@ -194,9 +233,7 @@ export async function attach(key: string, container: HTMLElement): Promise<() =>
       // Not laid out yet; the observer fits it once it is.
     }
     const s = session;
-    term.onData((data) => {
-      if (s.pty !== null) void invoke("pty_write", { id: s.pty, data }).catch(() => {});
-    });
+    term.onData((data) => s.input.write(data));
     term.onResize(({ cols, rows }) => {
       if (s.pty !== null) void invoke("pty_resize", { id: s.pty, cols, rows }).catch(() => {});
     });

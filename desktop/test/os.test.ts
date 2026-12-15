@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setNavigator } from "@/lib/nav";
 import { openTerminal } from "@/lib/os";
-import { useTabs } from "@/lib/tabs";
+import { PtyInput, useTabs } from "@/lib/tabs";
 import { useUi } from "@/shell/store";
 
 afterEach(() => {
@@ -95,5 +95,32 @@ describe("themes", () => {
     for (const t of THEMES.filter((t) => !["system", "light"].includes(t.id))) {
       expect(css, t.id).toContain(`:root[data-theme="${t.id}"]`);
     }
+  });
+});
+
+describe("terminal input", () => {
+  it("keeps what comes before the pty starts and sends it first, in order", () => {
+    const sent: [number, string][] = [];
+    const input = new PtyInput((id, data) => sent.push([id, data]));
+    input.write("\x1b[1;1R");
+    input.write("a");
+    expect(sent).toEqual([]);
+    input.ready(7);
+    input.write("b");
+    expect(sent).toEqual([
+      [7, "\x1b[1;1R"],
+      [7, "a"],
+      [7, "b"],
+    ]);
+  });
+
+  it("sends nothing once the pty has ended", () => {
+    const sent: [number, string][] = [];
+    const input = new PtyInput((id, data) => sent.push([id, data]));
+    input.ready(3);
+    input.end();
+    input.write("x");
+    input.ready(4);
+    expect(sent).toEqual([]);
   });
 });
