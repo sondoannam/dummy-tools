@@ -471,7 +471,18 @@ before the large claude module depends on them.
       Overview and the menu bar. Threshold notifications move to M5 with the
       notification plugin. Still to do: check on the owner's machine with real
       accounts. Waiting for CI and review.
-- [ ] M5 to M7.
+- [ ] M5 menu bar: closing the main window keeps the app in the tray, and Quit
+      (tray menu or popover) ends it; single instance (a second launch shows the
+      first); start at login through a login item that opens the app hidden;
+      menu-bar-only mode (no Dock icon on macOS, no taskbar button elsewhere), kept
+      in the app's own `shell.json`; the tray's tooltip lists every profile's use, the
+      Linux tray menu carries those lines, and macOS can show the busiest 5-hour
+      share next to the icon. The main window sends one notification per limit
+      window when it passes the warning level and one when it runs out
+      (`desktop/src/lib/alerts.ts`). The popover opens Claude Code with a profile and
+      copies `claude.env`, the line `dummie claude env` prints. Waiting for CI and
+      review.
+- [ ] M6 to M7.
 
 ## Decisions
 
