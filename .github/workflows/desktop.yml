@@ -1,0 +1,118 @@
+name: Desktop
+
+# The Tauri app in desktop/: the pages on sample data, and the Rust shell built and
+# started on each OS with its `dummie rpc` sidecar (DUMMIE_SMOKE asks the core a few
+# things and quits). Runs only when the app, the RPC core or the sidecar build changes.
+# Releases of the app come later (plan 2026-12-15-desktop-app, M7).
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - desktop/**
+      - src/rpc/**
+      - scripts/build-binaries.mjs
+      - .github/workflows/desktop.yml
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+    paths:
+      - desktop/**
+      - src/rpc/**
+      - scripts/build-binaries.mjs
+      - .github/workflows/desktop.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  BUN_VERSION: "1.4.4" # keep in step with binaries.yml
+  CARGO_TERM_COLOR: always
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm run check
+
+  app:
+    name: app (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # skip-macos drops macOS; pull requests use the Intel runners (see ci.yml).
+        os: ${{ fromJSON(contains(github.event.pull_request.labels.*.name, 'skip-macos') && '["ubuntu-22.04","windows-latest"]' || github.event_name == 'pull_request' && '["ubuntu-22.04","windows-latest","macos-15-intel"]' || '["ubuntu-22.04","windows-latest","macos-latest"]') }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev xvfb
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - name: Sidecar
+        run: node desktop/scripts/build-sidecar.mjs
+      - name: Rust checks
+        working-directory: desktop/src-tauri
+        run: |
+          cargo fmt --check
+          npm --prefix .. run build
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+      - name: Build the app
+        working-directory: desktop
+        run: npx tauri build --debug --no-bundle
+      - name: Start the app and ask the core
+        working-directory: desktop/src-tauri/target/debug
+        env:
+          DUMMIE_SMOKE: "1"
+        run: |
+          home="$RUNNER_TEMP/home"
+          mkdir -p "$home"
+          app=./dummie-desktop
+          [ "$RUNNER_OS" = Windows ] && app=./dummie-desktop.exe
+          if [ "$RUNNER_OS" = Linux ]; then
+            HOME="$home" xvfb-run -a "$app" | tee smoke.txt
+          else
+            HOME="$home" USERPROFILE="$home" "$app" | tee smoke.txt
+          fi
+          grep -q '^app.hello: {' smoke.txt
+          grep -q '^strucview.tree: {' smoke.txt
