@@ -16,11 +16,23 @@ export const ACCOUNT_SKILL_ENTRIES = new Set(["synced"]);
 /** Files shared by managed copy (symlinked files break when editors save atomically). */
 export const SHARED_FILES = ["CLAUDE.md", "keybindings.json"] as const;
 
+/** What a profile leaves out of the store; ids as in `share.ts`. */
+export interface ShareRule {
+  /** Items or whole groups the profile keeps its own copy of. */
+  skip?: string[];
+  /** Items shared again although their group is in `skip`. */
+  include?: string[];
+}
+
 export interface Profile {
   /** The profile's Claude Code config directory. */
   dir: string;
   /** The profile Claude Code uses without CLAUDE_CONFIG_DIR (`~/.claude`). */
   default?: boolean;
+  /** Parts of the store this profile does not take; absent means all of it. */
+  share?: ShareRule;
+  /** A name the user gave the profile, shown next to its own name. */
+  label?: string;
 }
 
 export interface ProfilesFile {
@@ -72,6 +84,8 @@ export function storePaths(root = storeHome()) {
     settingsBase: path.join(home, "settings.base.json"),
     mcp: path.join(home, "mcp.json"),
     plugins: path.join(home, "plugins.json"),
+    /** When the store was last captured, and from which profile. */
+    captured: path.join(home, "captured.json"),
     profiles: path.join(home, "profiles.json"),
     overrides: path.join(home, "profiles"),
     backups: path.join(home, "backups"),

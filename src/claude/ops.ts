@@ -23,6 +23,7 @@ import {
   sameFileContent,
   writeJsonAtomic,
 } from "./fsutil";
+import { changeRule, isShared, knownItem } from "./share";
 import {
   ACCOUNT_SKILL_ENTRIES,
   claudeJsonPath,
@@ -160,6 +161,7 @@ function captureLocked(ctx: Context, from: string): CaptureResult {
     warnings.push("Plugins not captured: the claude CLI was not found on PATH");
   }
 
+  writeJsonAtomic(store.captured, { at: new Date().toISOString(), from });
   return { copied, warnings };
 }
 
@@ -289,9 +291,22 @@ export function planProfile(
     });
   };
 
+  // An item the profile stops sharing keeps what the store had, as its own copy
+  const ownCopy = (target: string, source: string) => {
+    if (!isLinkTo(target, source)) return;
+    add(`keep ${rel(target)} as an own copy (the link is kept in backup)`, (io) => {
+      movePath(target, path.join(io.backup(), rel(target)));
+      io.record({ op: "path", path: target, kind: "dir", backup: rel(target) });
+      fs.cpSync(source, target, { recursive: true, verbatimSymlinks: true });
+    });
+  };
+  const shares = (id: string) => isShared(profile.share, id);
+
   for (const dir of SHARED_DIRS) {
     const source = path.join(store.shared, dir);
-    if (fs.existsSync(source)) linkTo(path.join(profile.dir, dir), source);
+    if (!fs.existsSync(source)) continue;
+    if (shares(dir)) linkTo(path.join(profile.dir, dir), source);
+    else ownCopy(path.join(profile.dir, dir), source);
   }
 
   const storeSkills = path.join(store.shared, SKILL_DIR);
@@ -325,17 +340,21 @@ export function planProfile(
       if (ACCOUNT_SKILL_ENTRIES.has(entry)) continue;
       const source = path.join(storeSkills, entry);
       const target = path.join(skills, entry);
-      if (fs.statSync(source).isDirectory()) linkTo(target, source, replaceFolder);
+      const isDir = fs.statSync(source).isDirectory();
+      if (!shares(`${SKILL_DIR}/${entry}`)) {
+        // Inside a folder that is still one link, there is no entry of its own to keep
+        if (isDir && !replaceFolder) ownCopy(target, source);
+      } else if (isDir) linkTo(target, source, replaceFolder);
       else copyTo(target, source, replaceFolder);
     }
   }
 
   for (const file of SHARED_FILES) {
     const source = path.join(store.shared, file);
-    if (fs.existsSync(source)) copyTo(path.join(profile.dir, file), source);
+    if (fs.existsSync(source) && shares(file)) copyTo(path.join(profile.dir, file), source);
   }
 
-  planSettings(ctx, name, profile, add);
+  if (shares("settings")) planSettings(ctx, name, profile, add);
   planMcp(ctx, profile, add, warnings);
 
   if (options.plugins !== false) planPlugins(ctx, profile, add, warnings);
@@ -343,15 +362,15 @@ export function planProfile(
   return { actions, warnings };
 }
 
-function planSettings(
+/** The settings.json the store wants for a profile, next to what it has now. */
+export function desiredSettings(
   ctx: Context,
   name: string,
   profile: Profile,
-  add: (summary: string, run: Action["run"]) => void,
-) {
+): { file: string; current: Json; desired: Json } | undefined {
   const base = readJson<Json>(storePaths(ctx.home).settingsBase);
   const override = readJson<Json>(overridePath(name, ctx.home));
-  if (!base && !override) return;
+  if (!base && !override) return undefined;
 
   const file = path.join(profile.dir, "settings.json");
   const current = readJson<Json>(file) ?? {};
@@ -368,6 +387,18 @@ function planSettings(
       CLAUDE_CONFIG_DIR: currentEnv.CLAUDE_CONFIG_DIR,
     };
   }
+  return { file, current, desired };
+}
+
+function planSettings(
+  ctx: Context,
+  name: string,
+  profile: Profile,
+  add: (summary: string, run: Action["run"]) => void,
+) {
+  const want = desiredSettings(ctx, name, profile);
+  if (!want) return;
+  const { file, current, desired } = want;
   if (deepEqual(current, desired)) return;
 
   const exists = fs.existsSync(file);
@@ -401,9 +432,10 @@ function planMcp(
     warnings.push(`MCP servers skipped: ${errorMessage(error)}`);
     return;
   }
-  if (deepEqual(current?.mcpServers ?? {}, store.mcpServers)) return;
+  const servers = mcpFor(profile, store.mcpServers, current?.mcpServers);
+  if (deepEqual(current?.mcpServers ?? {}, servers)) return;
 
-  const names = Object.keys(store.mcpServers);
+  const names = Object.keys(servers);
   add(`set MCP servers in ${displayPath(file)} (${names.join(", ") || "none"})`, (io) => {
     // Re-read right before writing: Claude Code writes this file too
     const latest = readJson<Json>(file);
@@ -417,9 +449,26 @@ function planMcp(
       );
     }
     const mode = latest ? fs.statSync(file).mode & 0o777 : 0o600;
-    writeJsonAtomic(file, { ...(latest ?? {}), mcpServers: store.mcpServers }, mode);
+    const next = mcpFor(profile, store.mcpServers as Json, latest?.mcpServers);
+    writeJsonAtomic(file, { ...(latest ?? {}), mcpServers: next }, mode);
     io.record({ op: "mcp", path: file, backup: latest ? "mcp-servers.json" : undefined });
   });
+}
+
+/**
+ * The MCP servers a profile should have: the store's, except the ones it does not
+ * share, which stay as the profile has them (or absent).
+ */
+function mcpFor(profile: Profile, store: Json, current: unknown): Json {
+  const own = isPlainObject(current) ? current : {};
+  const out: Json = {};
+  for (const [name, value] of Object.entries(store)) {
+    if (isShared(profile.share, `mcp/${name}`)) out[name] = value;
+  }
+  for (const [name, value] of Object.entries(own)) {
+    if (!isShared(profile.share, `mcp/${name}`)) out[name] = value;
+  }
+  return out;
 }
 
 function planPlugins(
@@ -428,10 +477,19 @@ function planPlugins(
   add: (summary: string, run: Action["run"]) => void,
   warnings: string[],
 ) {
-  const wanted = readJson<PluginsFile>(storePaths(ctx.home).plugins);
-  if (!wanted || (wanted.plugins.length === 0 && Object.keys(wanted.marketplaces).length === 0)) {
-    return;
-  }
+  const stored = readJson<PluginsFile>(storePaths(ctx.home).plugins);
+  if (!stored) return;
+  const plugins = stored.plugins.filter((id) => isShared(profile.share, `plugins/${id}`));
+  // A marketplace comes along when a shared plugin needs it, or when no plugin names it
+  const named = new Set(stored.plugins.map((id) => id.slice(id.lastIndexOf("@") + 1)));
+  const needed = new Set(plugins.map((id) => id.slice(id.lastIndexOf("@") + 1)));
+  const marketplaces = Object.fromEntries(
+    Object.entries(stored.marketplaces).filter(
+      ([m]) => needed.has(m) || (!named.has(m) && isShared(profile.share, "plugins")),
+    ),
+  );
+  const wanted: PluginsFile = { marketplaces, plugins };
+  if (wanted.plugins.length === 0 && Object.keys(wanted.marketplaces).length === 0) return;
   const cli = ctx.cli;
   if (!cli) {
     warnings.push("Plugins skipped: the claude CLI was not found on PATH");
@@ -616,6 +674,39 @@ function removeProfileLocked(ctx: Context, name: string): Profile {
   delete profiles.profiles[name];
   saveProfiles(profiles, ctx.home);
   return profile;
+}
+
+/**
+ * Share an item (or a whole group) with a profile again, or stop sharing it. Only
+ * the rule changes; the next apply makes the profile follow it, and an item it
+ * stops sharing becomes its own copy, never a deletion.
+ */
+export function setShare(ctx: Context, name: string, id: string, share: boolean): Profile {
+  return writeStore(ctx.home, "share", () => {
+    const profiles = loadProfiles(ctx.home);
+    const profile = getProfile(profiles, name);
+    if (!knownItem(ctx.home, id)) {
+      throw new StoreError("NOT_FOUND", `Nothing called "${id}" in the shared setup`);
+    }
+    const rule = changeRule(profile.share, id, share);
+    if (rule) profile.share = rule;
+    else delete profile.share;
+    saveProfiles(profiles, ctx.home);
+    return profile;
+  });
+}
+
+/** Give a profile a label of the user's own, or take it away with an empty one. */
+export function setLabel(ctx: Context, name: string, label: string): Profile {
+  return writeStore(ctx.home, "label", () => {
+    const profiles = loadProfiles(ctx.home);
+    const profile = getProfile(profiles, name);
+    const text = label.trim().slice(0, 60);
+    if (text) profile.label = text;
+    else delete profile.label;
+    saveProfiles(profiles, ctx.home);
+    return profile;
+  });
 }
 
 // ---------------------------------------------------------------- env / backup
@@ -968,7 +1059,7 @@ export function hasStoreContent(ctx: Context): boolean {
 /** The store files a snapshot holds, by name inside the store folder. */
 function storeItems(home: string): string[] {
   const store = storePaths(home);
-  return [store.shared, store.settingsBase, store.mcp, store.plugins];
+  return [store.shared, store.settingsBase, store.mcp, store.plugins, store.captured];
 }
 
 function snapshotStore(home: string, label: string, prune = true): string | undefined {

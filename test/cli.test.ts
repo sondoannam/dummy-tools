@@ -123,6 +123,22 @@ describe("dummie claude (built)", () => {
     expect(res.stdout).toMatch(/alt\s+\S+\.claude-alt\s+not signed in, in sync/);
   });
 
+  it("keeps an own copy of what a profile stops sharing", () => {
+    const home = makeTree([".claude/agents/a.md", ".claude/CLAUDE.md"]);
+    expect(runIn(home, ["claude", "capture"]).status).toBe(0);
+    expect(runIn(home, ["claude", "add", "alt"]).status).toBe(0);
+    let res = runIn(home, ["claude", "share", "alt", "--skip", "agents"]);
+    expect(res.status).toBe(0);
+    expect(res.stdout).toMatch(/agents\s+own copy/);
+    expect(res.stdout).toMatch(/CLAUDE\.md\s+shared/);
+    expect(runIn(home, ["claude", "apply", "alt"]).status).toBe(0);
+    expect(fs.lstatSync(path.join(home, ".claude-alt", "agents")).isDirectory()).toBe(true);
+    expect(fs.existsSync(path.join(home, ".claude-alt", "agents", "a.md"))).toBe(true);
+    res = runIn(home, ["claude", "share", "alt", "--skip", "nothing"]);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain('Nothing called "nothing"');
+  });
+
   it("starts claude with the profile's config dir and passes arguments through", () => {
     const home = makeTree([".claude/"]);
     const isWin = process.platform === "win32";
