@@ -128,26 +128,32 @@ function seedItems(): SetupItem[] {
       note: "Your global instructions",
       cells: all("shared"),
     },
-    { id: "agents/planner.md", group: "Agents", name: "planner", cells: all("shared") },
     {
-      id: "agents/reviewer.md",
-      group: "Agents",
-      name: "reviewer",
+      id: "keybindings.json",
+      group: "Instructions",
+      name: "keybindings.json",
       cells: all("shared", "shared", "missing"),
     },
-    { id: "commands/ship.md", group: "Commands", name: "/ship", cells: all("shared") },
+    { id: "agents", group: "Folders", name: "agents/", note: "4 files", cells: all("shared") },
     {
-      id: "commands/changelog.md",
-      group: "Commands",
-      name: "/changelog",
+      id: "commands",
+      group: "Folders",
+      name: "commands/",
+      note: "7 files",
       cells: all("shared", "shared", "missing"),
     },
-    { id: "output-styles/terse.md", group: "Output styles", name: "terse", cells: all("shared") },
+    {
+      id: "output-styles",
+      group: "Folders",
+      name: "output-styles/",
+      note: "1 file",
+      cells: all("shared"),
+    },
     {
       id: "hooks",
-      group: "Hooks",
-      name: "Format on edit",
-      note: "PostToolUse hook",
+      group: "Folders",
+      name: "hooks/",
+      note: "2 files",
       cells: all("shared", "differs", "shared"),
     },
     { id: "skills/release-notes", group: "Skills", name: "release-notes", cells: all("shared") },
@@ -166,8 +172,7 @@ function seedItems(): SetupItem[] {
     {
       id: "settings",
       group: "Settings",
-      name: "Base settings",
-      note: "model, permissions, env",
+      name: "settings.json",
       cells: all("shared", "differs", "shared"),
     },
     { id: "mcp/context7", group: "MCP servers", name: "context7", cells: all("shared") },
@@ -181,13 +186,13 @@ function seedItems(): SetupItem[] {
       id: "mcp/postgres-local",
       group: "MCP servers",
       name: "postgres-local",
-      note: "Has an API key",
       cells: all("shared", "local", "missing"),
     },
     {
-      id: "plugins/frontend-design",
+      id: "plugins/frontend-design@claude-plugins-official",
       group: "Plugins",
       name: "frontend-design",
+      note: "from claude-plugins-official",
       cells: all("shared", "shared", "missing"),
     },
   ];
@@ -386,8 +391,8 @@ export function fixtureBridge(): Bridge {
       { name: "side", dir: `${HOME}/.claude-side`, default: false },
     ],
     extra: [
-      { name: "main", label: "Personal" },
-      { name: "work", label: "Work" },
+      { name: "main", label: "Personal", account: "you@example.com" },
+      { name: "work", label: "Work", account: "you@company.example (Company)" },
       { name: "side", label: "Side projects" },
     ],
     sessions: seedSessions(),
@@ -409,6 +414,14 @@ export function fixtureBridge(): Bridge {
     "claude.store": () => ({ root: `${HOME}/.dummie/claude`, hasContent: true, legacy: [] }),
     "claude.profiles.list": () => ({ profiles: state.profiles }),
     "claude.profiles.extra": () => ({ profiles: state.extra }),
+    "claude.profiles.label": (p) => {
+      const entry = state.extra.find((x) => x.name === p.name);
+      if (!entry) throw new RpcFailure(ErrorCode.Failed, `Unknown profile "${String(p.name)}"`);
+      const label = String(p.label ?? "").trim();
+      if (label) entry.label = label;
+      else delete entry.label;
+      return { profile: entry };
+    },
     "claude.status": () => ({
       profiles: state.profiles.map((p) => ({
         ...p,
@@ -530,7 +543,7 @@ export function fixtureBridge(): Bridge {
     "claude.setup.toggle": (p) => {
       const item = state.items.find((i) => i.id === p.item);
       if (!item) throw new RpcFailure(ErrorCode.NotFound, "No such item in the setup");
-      item.cells[String(p.profile)] = p.share ? "missing" : "local";
+      item.cells[String(p.profile)] = p.share ? "differs" : "local";
       return { items: state.items, captured: { at: at(-3 * HOUR), from: "main" } };
     },
     "strucview.tree": (p) =>

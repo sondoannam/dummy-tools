@@ -132,6 +132,8 @@ fn smoke(app: AppHandle, core: Arc<Core>) {
         let calls = [
             ("app.hello", serde_json::json!({ "client": "smoke" })),
             ("claude.store", serde_json::json!({})),
+            ("claude.setup.matrix", serde_json::json!({})),
+            ("claude.profiles.extra", serde_json::json!({})),
             (
                 "strucview.tree",
                 serde_json::json!({ "dir": cwd, "level": 1 }),

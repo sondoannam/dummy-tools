@@ -22,9 +22,9 @@ export function useRpcAction<M extends MethodName>(method: M, refresh: MethodNam
 export function useProfiles() {
   const list = useRpc("claude.profiles.list", {});
   const extra = useRpc("claude.profiles.extra", {});
-  const profiles = (list.data?.profiles ?? []).map((p) => ({
-    ...p,
-    label: extra.data?.profiles.find((e) => e.name === p.name)?.label,
-  }));
+  const profiles = (list.data?.profiles ?? []).map((p) => {
+    const e = extra.data?.profiles.find((x) => x.name === p.name);
+    return { ...p, label: e?.label, account: e?.account };
+  });
   return { profiles, isLoading: list.isLoading, error: list.error };
 }

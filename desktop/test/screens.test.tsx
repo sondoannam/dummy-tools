@@ -68,6 +68,29 @@ describe("screens against the fixtures", () => {
     await waitFor(() => expect(screen.queryByText("lab")).toBeNull());
   });
 
+  it("profiles show their account and take a label", async () => {
+    show("/profiles");
+    expect(await screen.findByText("you@company.example (Company)")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Change the label of side" }));
+    const field = await screen.findByLabelText("Label for side");
+    fireEvent.change(field, { target: { value: "Weekend" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Weekend")).toBeTruthy();
+  });
+
+  it("setup marks a cell as an own copy when sharing stops", async () => {
+    show("/setup");
+    await screen.findByText("sql-review");
+    const cell = await screen.findByRole("button", {
+      // Other tests share the fixtures and may have applied already
+      name: /^sql-review in side: (Not there|Shared)/,
+    });
+    fireEvent.click(cell);
+    expect(
+      await screen.findByRole("button", { name: /^sql-review in side: Own copy/ }),
+    ).toBeTruthy();
+  });
+
   it("strucview shows a tree and its entry count", async () => {
     show("/strucview");
     expect(await screen.findByText(/entries$/)).toBeTruthy();

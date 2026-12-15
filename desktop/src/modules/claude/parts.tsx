@@ -8,6 +8,8 @@ export interface ProfileRow {
   dir: string;
   default: boolean;
   label?: string;
+  /** The account it is signed in to, as Claude Code records it. */
+  account?: string;
 }
 
 /** The profile's name with its cable colour, and its label if it has one. */
