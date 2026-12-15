@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/sondoannam/dummy-tools/main/install.sh | sh
 #
 # Environment:
-#   DUMMIE_VERSION      release to install, e.g. 2.0.0 (default: latest)
+#   DUMMIE_VERSION      release to install, e.g. 2.0.0 (default: the newest)
 #   DUMMIE_INSTALL_DIR  where to put the binary (default: ~/.local/bin)
 #   DUMMIE_RELEASE_URL  base URL or local folder holding the release files (for tests and mirrors)
 set -eu
@@ -39,13 +39,33 @@ if [ "$os" = linux ] && { [ -f /etc/alpine-release ] || ldd --version 2>&1 | gre
   fail "musl Linux (e.g. Alpine) is not supported by the binary yet; use: npm install -g dummie-tools"
 fi
 
+# The newest CLI release. The desktop app has releases of its own (desktop-v*), so
+# take the newest v* tag rather than trust GitHub's "latest". Prints nothing when
+# GitHub cannot be asked (offline, rate limited); the caller then uses "latest".
+newest_tag() {
+  api="https://api.github.com/repos/$REPO/releases?per_page=30"
+  if command -v curl >/dev/null 2>&1; then
+    json="$(curl -fsSL "$api" 2>/dev/null)" || return 0
+  elif command -v wget >/dev/null 2>&1; then
+    json="$(wget -qO- "$api" 2>/dev/null)" || return 0
+  else
+    return 0
+  fi
+  printf '%s\n' "$json" | sed -n 's/^ *"tag_name": *"\(v[0-9][^"]*\)".*/\1/p' | head -n 1
+}
+
 asset="dummie-$os-$arch.tar.gz"
 if [ -n "${DUMMIE_RELEASE_URL:-}" ]; then
   base="$DUMMIE_RELEASE_URL"
 elif [ -n "${DUMMIE_VERSION:-}" ]; then
   base="https://github.com/$REPO/releases/download/v${DUMMIE_VERSION#v}"
 else
-  base="https://github.com/$REPO/releases/latest/download"
+  tag="$(newest_tag)"
+  if [ -n "$tag" ]; then
+    base="https://github.com/$REPO/releases/download/$tag"
+  else
+    base="https://github.com/$REPO/releases/latest/download"
+  fi
 fi
 
 tmp="$(mktemp -d)"

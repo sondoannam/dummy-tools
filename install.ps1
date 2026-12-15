@@ -3,7 +3,7 @@
 #   irm https://raw.githubusercontent.com/sondoannam/dummy-tools/main/install.ps1 | iex
 #
 # Environment:
-#   DUMMIE_VERSION      release to install, e.g. 2.0.0 (default: latest)
+#   DUMMIE_VERSION      release to install, e.g. 2.0.0 (default: the newest)
 #   DUMMIE_INSTALL_DIR  where to put dummie.exe (default: %LOCALAPPDATA%\Programs\dummie)
 #   DUMMIE_RELEASE_URL  base URL or local folder holding the release files (for tests and mirrors)
 
@@ -27,7 +27,24 @@ if ($env:DUMMIE_RELEASE_URL) {
 } elseif ($env:DUMMIE_VERSION) {
   $base = "https://github.com/$Repo/releases/download/v$($env:DUMMIE_VERSION -replace '^v', '')"
 } else {
-  $base = "https://github.com/$Repo/releases/latest/download"
+  # The newest CLI release. The desktop app has releases of its own (desktop-v*),
+  # so take the newest v* tag rather than trust GitHub's "latest", which is the
+  # fallback when GitHub cannot be asked.
+  $tag = $null
+  try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $releases = Invoke-RestMethod -UseBasicParsing -Uri "https://api.github.com/repos/$Repo/releases?per_page=30"
+    $tag = $releases |
+      Where-Object { -not $_.draft -and -not $_.prerelease -and $_.tag_name -match '^v\d' } |
+      Select-Object -First 1 -ExpandProperty tag_name
+  } catch {
+    $tag = $null
+  }
+  if ($tag) {
+    $base = "https://github.com/$Repo/releases/download/$tag"
+  } else {
+    $base = "https://github.com/$Repo/releases/latest/download"
+  }
 }
 
 $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("dummie-" + [System.Guid]::NewGuid().ToString('N'))
