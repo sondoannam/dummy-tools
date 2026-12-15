@@ -1,0 +1,186 @@
+@import "tailwindcss";
+
+/*
+ * dummie desktop. The chrome stays monochrome; colour carries information only:
+ * each profile has its own cable colour, and the meters turn amber and red as a
+ * limit fills up. See docs/design/desktop-ui.md.
+ */
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  color-scheme: light;
+  --sidebar: #f1f1ef;
+  --pane: #ffffff;
+  --raised: #f7f7f5;
+  --line: #dfe0dc;
+  --line-strong: #c9cbc6;
+  --ink: #1b1d1f;
+  --ink-2: #565b61;
+  --ink-3: #80858b;
+  --hover: #f0f0ed;
+  --press: #e6e6e2;
+  --focus: #2f5bea;
+  --seg-off: #e5e6e2;
+  --seg-on: #3b4046;
+  --seg-warn: #c97f00;
+  --seg-hot: #d2362a;
+  --good: #2c7a3f;
+  --cable-1: #2f6fed;
+  --cable-2: #0b8f8f;
+  --cable-3: #c2307f;
+  --cable-4: #4b8f26;
+  --cable-5: #7450dc;
+  --cable-6: #66717c;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --sidebar: #141618;
+  --pane: #1b1d20;
+  --raised: #212428;
+  --line: #2d3035;
+  --line-strong: #3c4046;
+  --ink: #eceeef;
+  --ink-2: #a9aeb4;
+  --ink-3: #7b8188;
+  --hover: #24272b;
+  --press: #2c3035;
+  --focus: #7b9bff;
+  --seg-off: #2b2e33;
+  --seg-on: #c8ccd1;
+  --seg-warn: #f0a628;
+  --seg-hot: #f2594c;
+  --good: #5cc477;
+  --cable-1: #6c9bff;
+  --cable-2: #2fc4c4;
+  --cable-3: #ef6db3;
+  --cable-4: #86c95c;
+  --cable-5: #a68bff;
+  --cable-6: #9aa6b2;
+}
+
+@theme inline {
+  --font-sans: "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --color-sidebar: var(--sidebar);
+  --color-pane: var(--pane);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-hover: var(--hover);
+  --color-press: var(--press);
+  --color-focus: var(--focus);
+  --color-warn: var(--seg-warn);
+  --color-hot: var(--seg-hot);
+  --color-good: var(--good);
+}
+
+* {
+  min-width: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--pane);
+  color: var(--ink);
+  font: 14px / 1.5 var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "tnum" 1;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--focus) 25%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over every component */
+    animation: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over every component */
+    transition: none !important;
+  }
+}
+
+/* The level meter: segments light up from the left. */
+.meter {
+  display: grid;
+  grid-template-columns: repeat(var(--segments), minmax(0, 1fr));
+  gap: 2px;
+}
+.meter > i {
+  height: 100%;
+  border-radius: 1.5px;
+  background: var(--seg-off);
+}
+.meter > i[data-on="on"] {
+  background: var(--seg-on);
+}
+.meter > i[data-on="warn"] {
+  background: var(--seg-warn);
+}
+.meter > i[data-on="hot"] {
+  background: var(--seg-hot);
+}
+
+/* A jack: where a profile's cable plugs into an item of the setup. */
+.jack {
+  --c: var(--ink-3);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  border: 2px solid var(--line-strong);
+  background: var(--pane);
+}
+.jack::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: transparent;
+}
+.jack[data-state="shared"] {
+  border-color: var(--c);
+}
+.jack[data-state="shared"]::after {
+  width: 8px;
+  height: 8px;
+  background: var(--c);
+}
+.jack[data-state="local"] {
+  border-color: var(--c);
+  border-style: dashed;
+}
+.jack[data-state="differs"] {
+  border-color: var(--seg-warn);
+}
+.jack[data-state="differs"]::after {
+  background: var(--seg-warn);
+}
+.jack[data-state="missing"] {
+  border-color: var(--line);
+  background: transparent;
+}
+
+.scrollbar-thin {
+  scrollbar-width: thin;
+}
