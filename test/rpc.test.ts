@@ -290,6 +290,14 @@ describe("dummie rpc (built)", () => {
     });
     expect(missing.error?.code).toBe(ErrorCode.NotFound);
 
+    const env = await client.result<{ command: string }>("claude.env", {
+      profile: "alt",
+      shell: "fish",
+    });
+    expect(env.command).toMatch(/^set -gx CLAUDE_CONFIG_DIR '.+'$/);
+    const badShell = await client.call("claude.env", { profile: "alt", shell: "tcsh" });
+    expect(badShell.error?.code).toBe(ErrorCode.InvalidParams);
+
     await client.result("claude.profiles.label", { name: "alt", label: "Side" });
     const extra = await client.result<{ profiles: unknown[] }>("claude.profiles.extra", {});
     expect(extra.profiles).toContainEqual({ name: "alt", label: "Side" });

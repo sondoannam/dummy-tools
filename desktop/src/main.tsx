@@ -10,6 +10,7 @@ import { createRoot } from "react-dom/client";
 import { followChanges } from "./lib/live";
 import { inTauri, rpc } from "./lib/rpc";
 import { makeRouter } from "./router";
+import { Background } from "./shell/Background";
 import { applyTheme, useUi } from "./shell/store";
 
 const client = new QueryClient({
@@ -37,6 +38,7 @@ if (el) {
   createRoot(el).render(
     <StrictMode>
       <QueryClientProvider client={client}>
+        {inTauri() ? <Background /> : null}
         <RouterProvider router={router} />
       </QueryClientProvider>
     </StrictMode>,

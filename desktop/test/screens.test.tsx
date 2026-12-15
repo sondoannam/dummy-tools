@@ -107,6 +107,37 @@ describe("screens against the fixtures", () => {
     expect(within(main).getByText("31%")).toBeTruthy();
   });
 
+  it("settings turn the login item and menu-bar-only mode on", async () => {
+    show("/settings");
+    const login = await screen.findByRole("checkbox", {
+      name: "Start in the menu bar when I log in",
+    });
+    await waitFor(() => expect((login as HTMLInputElement).disabled).toBe(false));
+    fireEvent.click(login);
+    await waitFor(() => expect((login as HTMLInputElement).checked).toBe(true));
+    const notify = screen.getByRole("checkbox", { name: /^Notify me when a profile passes 80%/ });
+    expect((notify as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(notify);
+    expect(localStorage.getItem("dummie.notifyOn")).toBe("off");
+    fireEvent.click(notify);
+  });
+
+  it("the menu bar copies the line that points a shell at a profile", async () => {
+    let copied = "";
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          copied = text;
+        },
+      },
+    });
+    show("/menu-bar");
+    fireEvent.click(await screen.findByRole("button", { name: "Copy the shell line for work" }));
+    await waitFor(() => expect(copied).toMatch(/^export CLAUDE_CONFIG_DIR='.+work'$/));
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
+  });
+
   it("usage, backups, terminals, settings and the menu bar render", async () => {
     for (const [path, text] of [
       ["/usage", "Alerts"],

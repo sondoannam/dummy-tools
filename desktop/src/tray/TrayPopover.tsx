@@ -1,7 +1,11 @@
+import { Check, Copy, SquareTerminal } from "lucide-react";
+import { useState } from "react";
 import { cableFor } from "@/lib/cables";
 import { ago, clock } from "@/lib/format";
-import { openTerminal } from "@/lib/os";
+import { copyText, openTerminal } from "@/lib/os";
 import { useProfiles, useRpc } from "@/lib/queries";
+import { rpc } from "@/lib/rpc";
+import { quitApp } from "@/lib/shell";
 import { useUi } from "@/shell/store";
 import { Button, Meter } from "@/shell/ui";
 
@@ -36,9 +40,25 @@ export function TrayPopover({ onOpenApp }: { onOpenApp?: () => void }) {
                 />
                 <span className="font-semibold">{p.name}</span>
                 <span className="truncate text-ink-3">{p.label}</span>
-                {u?.fiveHour && five !== null && five >= 75 ? (
+                {u?.fiveHour?.resets && five !== null && five >= 75 ? (
                   <span className="ml-auto text-ink-2">resets {clock(u.fiveHour.resets)}</span>
                 ) : null}
+                <span
+                  className={`flex gap-0.5 ${u?.fiveHour?.resets && five !== null && five >= 75 ? "" : "ml-auto"}`}
+                >
+                  <button
+                    type="button"
+                    title={`Open Claude Code with ${p.name}`}
+                    aria-label={`Open Claude Code with ${p.name}`}
+                    className="grid size-6 place-items-center rounded text-ink-3 hover:bg-raised hover:text-ink"
+                    onClick={() =>
+                      openTerminal({ profile: p.name, configDir: p.dir, isDefault: p.default })
+                    }
+                  >
+                    <SquareTerminal size={14} aria-hidden />
+                  </button>
+                  <CopyShellLine name={p.name} />
+                </span>
               </div>
               <div className="grid grid-cols-[3.2rem_minmax(0,1fr)_2.6rem] items-center gap-x-2 gap-y-1">
                 <span className="text-ink-3">5 hours</span>
@@ -89,10 +109,37 @@ export function TrayPopover({ onOpenApp }: { onOpenApp?: () => void }) {
         <Button size="sm" variant="quiet" onClick={onOpenApp}>
           Open dummie
         </Button>
-        <Button size="sm" variant="quiet">
+        <Button size="sm" variant="quiet" onClick={() => void quitApp()}>
           Quit
         </Button>
       </div>
     </div>
+  );
+}
+
+/** Copies the line that points a shell at this profile (`dummie claude env`). */
+function CopyShellLine({ name }: { name: string }) {
+  const [done, setDone] = useState(false);
+  const label = done ? "Copied" : `Copy the shell line for ${name}`;
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      className="grid size-6 place-items-center rounded text-ink-3 hover:bg-raised hover:text-ink"
+      onClick={async () => {
+        try {
+          const { command } = await rpc("claude.env", { profile: name });
+          if (await copyText(command)) {
+            setDone(true);
+            setTimeout(() => setDone(false), 1500);
+          }
+        } catch {
+          // The profile went away meanwhile; the list refreshes on its own.
+        }
+      }}
+    >
+      {done ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+    </button>
   );
 }
