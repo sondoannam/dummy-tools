@@ -5,19 +5,25 @@
 //! show a file, and run the menu bar popover.
 
 mod env;
+mod shell;
 mod sidecar;
 mod terminal;
 
 use std::sync::Arc;
 
 use serde_json::Value;
-use tauri::menu::{MenuBuilder, MenuItemBuilder};
+use tauri::menu::{Menu, MenuBuilder, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, RunEvent, State, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, State, WindowEvent, Wry};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_positioner::{Position, WindowExt};
 
 use sidecar::{Core, RpcError};
+
+/// The argument the login item starts the app with, so it opens in the menu bar only.
+const HIDDEN: &str = "--hidden";
 
 /// The PATH worked out at start, for the core and for terminals.
 struct SearchPath(String);
@@ -56,6 +62,77 @@ fn show_main_window(app: AppHandle) {
     show_main(&app);
 }
 
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    app.exit(0);
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ShellView {
+    menu_bar_only: bool,
+    start_at_login: bool,
+}
+
+#[tauri::command]
+fn shell_settings(app: AppHandle) -> ShellView {
+    ShellView {
+        menu_bar_only: shell::load(&app).menu_bar_only,
+        start_at_login: app.autolaunch().is_enabled().unwrap_or(false),
+    }
+}
+
+#[tauri::command]
+fn set_menu_bar_only(app: AppHandle, on: bool) -> Result<(), String> {
+    let settings = shell::ShellSettings { menu_bar_only: on };
+    shell::save(&app, &settings)?;
+    shell::apply(&app, &settings);
+    Ok(())
+}
+
+#[tauri::command]
+fn set_start_at_login(app: AppHandle, on: bool) -> Result<bool, String> {
+    let launcher = app.autolaunch();
+    let done = if on {
+        launcher.enable()
+    } else {
+        launcher.disable()
+    };
+    done.map_err(|e| e.to_string())?;
+    launcher.is_enabled().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
+    app.notification()
+        .builder()
+        .title(title)
+        .body(body)
+        .show()
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_tray_summary(app: AppHandle, summary: shell::TraySummary) -> Result<(), String> {
+    let Some(tray) = app.tray_by_id("main") else {
+        return Ok(());
+    };
+    let tooltip = if summary.tooltip.is_empty() {
+        "dummie".to_string()
+    } else {
+        summary.tooltip
+    };
+    tray.set_tooltip(Some(tooltip)).map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
+    tray.set_title(summary.title).map_err(|e| e.to_string())?;
+    // Linux trays open only the menu, so the profiles go there.
+    if cfg!(target_os = "linux") {
+        let menu = tray_menu(&app, &summary.lines).map_err(|e| e.to_string())?;
+        tray.set_menu(Some(menu)).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 fn show_main(app: &AppHandle) {
     if let Some(tray) = app.get_webview_window("tray") {
         let _ = tray.hide();
@@ -84,15 +161,30 @@ fn toggle_popover(app: &AppHandle) {
     let _ = popover.set_focus();
 }
 
-fn tray(app: &AppHandle) -> tauri::Result<()> {
+/// The tray menu: one line per profile when given (Linux), then Open and Quit.
+fn tray_menu(app: &AppHandle, lines: &[String]) -> tauri::Result<Menu<Wry>> {
+    let mut builder = MenuBuilder::new(app);
+    for (i, line) in lines.iter().enumerate() {
+        let item = MenuItemBuilder::with_id(format!("line-{i}"), line)
+            .enabled(false)
+            .build(app)?;
+        builder = builder.item(&item);
+    }
+    if !lines.is_empty() {
+        builder = builder.separator();
+    }
     let open = MenuItemBuilder::with_id("open", "Open dummie").build(app)?;
     let usage = MenuItemBuilder::with_id("usage", "Show usage").build(app)?;
     let quit = MenuItemBuilder::with_id("quit", "Quit dummie").build(app)?;
-    let menu = MenuBuilder::new(app)
+    builder
         .items(&[&open, &usage])
         .separator()
         .item(&quit)
-        .build()?;
+        .build()
+}
+
+fn tray(app: &AppHandle) -> tauri::Result<()> {
+    let menu = tray_menu(app, &[])?;
 
     let mut builder = TrayIconBuilder::with_id("main")
         .tooltip("dummie")
@@ -140,6 +232,7 @@ fn smoke(app: AppHandle, core: Arc<Core>) {
             ),
             ("app.watch", serde_json::json!({})),
             ("usage.list", serde_json::json!({})),
+            ("claude.env", serde_json::json!({ "profile": "main" })),
             (
                 "strucview.tree",
                 serde_json::json!({ "dir": cwd, "level": 1 }),
@@ -164,7 +257,20 @@ fn smoke(app: AppHandle, core: Arc<Core>) {
 pub fn run() {
     let core = Arc::new(Core::default());
 
-    let app = tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    // A second launch (from the Dock, a shortcut or login) shows the app already running.
+    #[cfg(desktop)]
+    {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_main(app);
+        }));
+    }
+    let app = builder
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            Some(vec![HIDDEN]),
+        ))
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -185,32 +291,54 @@ pub fn run() {
                 ],
             );
             tray(&handle)?;
-            if std::env::var_os("DUMMIE_SMOKE").is_some() {
+            let settings = shell::load(&handle);
+            shell::apply(&handle, &settings);
+            let smoking = std::env::var_os("DUMMIE_SMOKE").is_some();
+            // Started at login: stay in the menu bar until asked for.
+            if !smoking && !std::env::args().any(|a| a == HIDDEN) {
+                show_main(&handle);
+            }
+            if smoking {
                 smoke(handle, core);
             }
             Ok(())
         })
-        .on_window_event(|window, event| {
+        .on_window_event(|window, event| match (window.label(), event) {
             // The popover goes away when it loses focus, like a menu.
-            if window.label() == "tray" {
-                if let WindowEvent::Focused(false) = event {
-                    let _ = window.hide();
-                }
+            ("tray", WindowEvent::Focused(false)) => {
+                let _ = window.hide();
             }
+            // Closing the main window keeps the app in the menu bar; Quit ends it.
+            ("main", WindowEvent::CloseRequested { api, .. }) => {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             rpc,
             open_terminal,
             terminals,
             reveal,
-            show_main_window
+            show_main_window,
+            quit_app,
+            shell_settings,
+            set_menu_bar_only,
+            set_start_at_login,
+            notify,
+            set_tray_summary
         ])
         .build(tauri::generate_context!())
         .expect("error while building the dummie app");
 
-    app.run(move |_, event| {
-        if let RunEvent::Exit = event {
-            core.stop();
-        }
+    app.run(move |_app, event| match event {
+        RunEvent::Exit => core.stop(),
+        // A click on the Dock icon brings back a hidden main window.
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen {
+            has_visible_windows: false,
+            ..
+        } => show_main(_app),
+        _ => {}
     });
 }
