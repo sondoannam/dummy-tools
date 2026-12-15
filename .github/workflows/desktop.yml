@@ -3,7 +3,7 @@ name: Desktop
 # The Tauri app in desktop/: the pages on sample data, and the Rust shell built and
 # started on each OS with its `dummie rpc` sidecar (DUMMIE_SMOKE asks the core a few
 # things and quits). Runs only when the app, the RPC core or the sidecar build changes.
-# Releases of the app come later (plan 2026-12-15-desktop-app, M7).
+# Releases of the app are built by desktop-release.yml.
 
 on:
   push:
@@ -116,3 +116,5 @@ jobs:
           fi
           grep -q '^app.hello: {' smoke.txt
           grep -q '^strucview.tree: {' smoke.txt
+          # Only release builds carry the updater's settings.
+          grep -q '^updates: off' smoke.txt

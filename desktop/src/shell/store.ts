@@ -45,6 +45,9 @@ interface UiState {
   /** The busiest 5-hour share as text next to the menu bar icon (macOS). */
   trayTitle: boolean;
   setTrayTitle: (on: boolean) => void;
+  /** Look for a new release when the app starts, and twice a day after that. */
+  autoUpdate: boolean;
+  setAutoUpdate: (on: boolean) => void;
   toasts: Toast[];
   toast: (text: string, code?: string) => void;
   dismiss: (id: number) => void;
@@ -111,6 +114,11 @@ export const useUi = create<UiState>((set) => ({
   setTrayTitle: (trayTitle) => {
     save("trayTitle", trayTitle ? "on" : "off");
     set({ trayTitle });
+  },
+  autoUpdate: load("autoUpdate") !== "off",
+  setAutoUpdate: (autoUpdate) => {
+    save("autoUpdate", autoUpdate ? "on" : "off");
+    set({ autoUpdate });
   },
   toasts: [],
   toast: (text, code) => {
