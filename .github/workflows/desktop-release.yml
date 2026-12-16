@@ -47,7 +47,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       signed: ${{ steps.key.outputs.signed }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag || '' }}
       - id: version
@@ -110,7 +110,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag || '' }}
       - uses: actions/setup-node@v4
@@ -220,7 +220,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag || '' }}
       - uses: actions/setup-node@v4
