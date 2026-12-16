@@ -32,6 +32,33 @@ The macOS builds are signed ad hoc only, so if macOS blocks a binary you
 downloaded with a browser, run `xattr -d com.apple.quarantine ./dummie`
 (the install script is not affected).
 
+### Desktop app
+
+The desktop app (macOS, Windows and Linux) does what `dummie claude` does, in a
+window and the menu bar: profiles, usage limits, conversations and Claude Code in
+tabs. Download it from the
+[Releases page](https://github.com/sondoannam/dummy-tools/releases): pick the
+newest `desktop-v*` release (the plain `v*` releases are the command-line tool).
+
+| System                  | File                                                         |
+| ----------------------- | ------------------------------------------------------------ |
+| macOS (Intel and Apple) | `dummie_X.Y.Z_universal.dmg`                                 |
+| Windows x64             | `dummie_X.Y.Z_x64-setup.exe` or `dummie_X.Y.Z_x64_en-US.msi` |
+| Linux x64               | `dummie_X.Y.Z_amd64.AppImage` or `dummie_X.Y.Z_amd64.deb`    |
+
+The app brings its own copy of the `dummie` core, so it needs neither Node.js nor
+the CLI. It looks for new versions when it starts and offers them in Settings;
+updates are signed, and the app installs only what the project's key signed.
+
+The builds have no paid code-signing certificates, so each system asks once:
+
+- **macOS**: the first launch is blocked. Open System Settings → Privacy &
+  Security and choose _Open Anyway_, or run
+  `xattr -dr com.apple.quarantine /Applications/dummie.app`.
+- **Windows**: SmartScreen says it protected your PC. Choose _More info_ → _Run anyway_.
+- **Linux**: make the AppImage runnable with `chmod +x`, or install the `.deb` with
+  `sudo apt install ./dummie_X.Y.Z_amd64.deb`.
+
 ### npm
 
 Requires Node.js 20 or newer.

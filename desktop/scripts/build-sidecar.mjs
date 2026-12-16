@@ -4,8 +4,11 @@
 //
 //   node scripts/build-sidecar.mjs                       # this machine
 //   node scripts/build-sidecar.mjs aarch64-apple-darwin  # another target
+//   node scripts/build-sidecar.mjs universal-apple-darwin  # both Macs, joined with lipo,
+//                                                        # plus each half for Tauri's per-arch builds
 //
-// Needs `bun` on PATH and `npm ci` in the repository root.
+// Needs `bun` on PATH and `npm ci` in the repository root; on macOS the binaries are
+// signed ad hoc with the CLI's entitlements, as the CLI's own release does.
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -32,21 +35,50 @@ function hostTriple() {
   return line.slice("host:".length).trim();
 }
 
+const UNIVERSAL = "universal-apple-darwin";
+
 const triple = process.argv[2] ?? hostTriple();
-const target = TARGETS[triple];
-if (!target) {
-  throw new Error(`No sidecar for "${triple}". Known: ${Object.keys(TARGETS).join(", ")}`);
+const targets =
+  triple === UNIVERSAL
+    ? [TARGETS["x86_64-apple-darwin"], TARGETS["aarch64-apple-darwin"]]
+    : [TARGETS[triple]];
+if (!targets[0]) {
+  const known = [...Object.keys(TARGETS), UNIVERSAL].join(", ");
+  throw new Error(`No sidecar for "${triple}". Known: ${known}`);
 }
 
-execFileSync(process.execPath, [path.join(root, "scripts", "build-binaries.mjs"), target], {
+execFileSync(process.execPath, [path.join(root, "scripts", "build-binaries.mjs"), ...targets], {
   stdio: "inherit",
   cwd: root,
 });
 
-const exe = target.startsWith("windows") ? ".exe" : "";
-const from = path.join(root, "release", `dummie-${target}${exe}`);
+/** Ad hoc signature, so the binary runs on Apple silicon and keeps the JIT it needs. */
+function sign(file) {
+  if (process.platform !== "darwin") return;
+  const entitlements = path.join(root, "scripts", "entitlements.plist");
+  execFileSync("codesign", ["--force", "--sign", "-", "--entitlements", entitlements, file], {
+    stdio: "inherit",
+  });
+}
+
+const exe = targets[0].startsWith("windows") ? ".exe" : "";
+const built = targets.map((t) => path.join(root, "release", `dummie-${t}${exe}`));
 const to = path.join(desktop, "src-tauri", "binaries", `dummie-${triple}${exe}`);
 fs.mkdirSync(path.dirname(to), { recursive: true });
-fs.copyFileSync(from, to);
+if (triple === UNIVERSAL) {
+  // Tauri builds each Mac separately before joining them, and each of those builds
+  // looks for its own sidecar, so both halves stay beside the joined one.
+  const halves = ["x86_64-apple-darwin", "aarch64-apple-darwin"];
+  for (const [i, file] of built.entries()) {
+    sign(file);
+    const half = path.join(path.dirname(to), `dummie-${halves[i]}`);
+    fs.copyFileSync(file, half);
+    fs.chmodSync(half, 0o755);
+  }
+  execFileSync("lipo", ["-create", "-output", to, ...built], { stdio: "inherit" });
+} else {
+  fs.copyFileSync(built[0], to);
+}
 if (!exe) fs.chmodSync(to, 0o755);
+sign(to);
 console.log(`Sidecar: ${path.relative(desktop, to)}`);

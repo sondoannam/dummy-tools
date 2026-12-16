@@ -122,6 +122,20 @@ describe("screens against the fixtures", () => {
     fireEvent.click(notify);
   });
 
+  it("settings show a new version and install it", async () => {
+    show("/settings");
+    const status = await screen.findByText("dummie 0.2.0 is ready. You have 0.1.0.");
+    expect(status.getAttribute("role")).toBe("status");
+    expect(screen.getByText("Sample release notes for the preview.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Install and restart" }));
+    expect(await screen.findByText("You have the newest version, 0.2.0.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Install and restart" })).toBeNull();
+    const auto = screen.getByRole("checkbox", { name: /^Check when dummie starts/ });
+    fireEvent.click(auto);
+    expect(localStorage.getItem("dummie.autoUpdate")).toBe("off");
+    fireEvent.click(auto);
+  });
+
   it("the menu bar copies the line that points a shell at a profile", async () => {
     let copied = "";
     Object.defineProperty(navigator, "clipboard", {

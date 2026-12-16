@@ -4,7 +4,9 @@ name: Release
 # pull request open with the next version and changelog, worked out from
 # Conventional Commit messages. Merging that PR runs this workflow again, which
 # tags the release, creates the GitHub Release, attaches the binaries and
-# publishes to npm. See PUBLISHING.md.
+# publishes to npm. The desktop app (desktop/) is a second release-please package
+# with its own version and desktop-v* tags; its releases are built and published by
+# desktop-release.yml and never become GitHub's "latest". See PUBLISHING.md.
 #
 # Tags and releases made with GITHUB_TOKEN do not start other workflows, so
 # everything that follows a release runs here.
@@ -32,6 +34,9 @@ jobs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
       sha: ${{ steps.release.outputs.sha }}
+      # Outputs without a prefix belong to the root package; the app's carry its path.
+      desktop_release_created: ${{ steps.release.outputs['desktop--release_created'] }}
+      desktop_tag_name: ${{ steps.release.outputs['desktop--tag_name'] }}
     steps:
       - uses: googleapis/release-please-action@v5
         id: release
@@ -47,6 +52,16 @@ jobs:
     uses: ./.github/workflows/binaries.yml
     with:
       tag: ${{ needs.release-please.outputs.tag_name }}
+
+  desktop:
+    needs: release-please
+    if: needs.release-please.outputs.desktop_release_created == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/desktop-release.yml
+    with:
+      tag: ${{ needs.release-please.outputs.desktop_tag_name }}
+    secrets: inherit
 
   npm:
     needs: release-please

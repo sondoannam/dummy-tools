@@ -3,8 +3,11 @@ import { alertsFor, pruneSent, traySummary } from "@/lib/alerts";
 import { useProfiles, useRpc } from "@/lib/queries";
 import { notify, setTraySummary } from "@/lib/shell";
 import { useUi } from "./store";
+import { useUpdate } from "./updates";
 
 const SENT = "dummie.alertsSent";
+/** The last version a notification announced, so each release is announced once. */
+const ANNOUNCED = "dummie.updateAnnounced";
 
 function loadSent(): Set<string> {
   try {
@@ -25,7 +28,8 @@ function saveSent(sent: Set<string>): void {
 
 /**
  * Work the main window does while it is open or hidden: keep the tray's text
- * current and send a notification when a limit passes the warning level.
+ * current, send a notification when a limit passes the warning level, and say
+ * once when a new version is ready.
  * Only the main window runs it, so the popover never notifies a second time.
  */
 export function Background() {
@@ -35,6 +39,7 @@ export function Background() {
   const notifyOn = useUi((s) => s.notifyOn);
   const trayTitle = useUi((s) => s.trayTitle);
   const rows = usage.data?.usage;
+  const next = useUpdate().data?.available?.version;
 
   // Profiles arrive as a new list on every render: compare the text, not the list.
   const summary = rows ? JSON.stringify(traySummary(profiles, rows, trayTitle)) : null;
@@ -53,6 +58,17 @@ export function Background() {
     }
     saveSent(sent);
   }, [rows, warnAt, notifyOn]);
+
+  useEffect(() => {
+    if (!next) return;
+    try {
+      if (localStorage.getItem(ANNOUNCED) === next) return;
+      localStorage.setItem(ANNOUNCED, next);
+    } catch {
+      // Without storage the notice may come again after a restart.
+    }
+    void notify(`dummie ${next} is ready`, "Install it from Settings.").catch(() => {});
+  }, [next]);
 
   return null;
 }

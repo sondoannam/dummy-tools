@@ -9,6 +9,7 @@ mod pty;
 mod shell;
 mod sidecar;
 mod terminal;
+mod update;
 
 use std::sync::Arc;
 
@@ -95,6 +96,26 @@ fn show_main_window(app: AppHandle) {
 #[tauri::command]
 fn quit_app(app: AppHandle) {
     app.exit(0);
+}
+
+#[tauri::command]
+async fn update_check(app: AppHandle) -> Result<update::UpdateView, String> {
+    update::check(&app).await
+}
+
+/// Install the update the last check found, then start the new version.
+#[tauri::command]
+async fn update_install(
+    app: AppHandle,
+    ptys: State<'_, Arc<Ptys>>,
+    core: State<'_, Arc<Core>>,
+) -> Result<(), String> {
+    update::install(&app).await?;
+    // Windows installers end the app themselves; elsewhere restart it here, closing
+    // the tabs and the core first as Quit would.
+    ptys.kill_all();
+    core.stop();
+    app.restart()
 }
 
 #[derive(serde::Serialize)]
@@ -250,6 +271,8 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
 /// CI runs the built app this way to check that the sidecar starts and answers.
 fn smoke(app: AppHandle, core: Arc<Core>, ptys: Arc<Ptys>, path: String) {
     tauri::async_runtime::spawn(async move {
+        let updates = update::configured(app.config().plugins.0.get("updater"));
+        println!("updates: {}", if updates { "on" } else { "off" });
         let pty_ok = smoke_pty(&ptys, &path).await;
         println!("pty: {}", if pty_ok { "ok" } else { "no output" });
         let cwd = std::env::current_dir().unwrap_or_default();
@@ -347,6 +370,9 @@ pub fn run() {
     let core = Arc::new(Core::default());
     let ptys = Arc::new(Ptys::default());
 
+    let context = tauri::generate_context!();
+    let updates = update::configured(context.config().plugins.0.get("updater"));
+
     let mut builder = tauri::Builder::default();
     // A second launch (from the Dock, a shortcut or login) shows the app already running.
     #[cfg(desktop)]
@@ -354,6 +380,10 @@ pub fn run() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main(app);
         }));
+    }
+    // Only release builds know where updates come from (see update.rs).
+    if updates {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     }
     let app = builder
         .plugin(tauri_plugin_autostart::init(
@@ -367,6 +397,7 @@ pub fn run() {
         .plugin(tauri_plugin_positioner::init())
         .manage(Arc::clone(&core))
         .manage(Arc::clone(&ptys))
+        .manage(update::Pending::default())
         .setup(|app| {
             let handle = app.handle().clone();
             let core = Arc::clone(app.state::<Arc<Core>>().inner());
@@ -422,9 +453,11 @@ pub fn run() {
             pty_open,
             pty_write,
             pty_resize,
-            pty_kill
+            pty_kill,
+            update_check,
+            update_install
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building the dummie app");
 
     app.run(move |_app, event| match event {

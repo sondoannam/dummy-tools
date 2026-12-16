@@ -1,10 +1,17 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { listTerminals } from "@/lib/os";
 import { useRpc } from "@/lib/queries";
-import { setMenuBarOnly, setStartAtLogin, shellSettings } from "@/lib/shell";
+import {
+  checkForUpdate,
+  installUpdate,
+  setMenuBarOnly,
+  setStartAtLogin,
+  shellSettings,
+} from "@/lib/shell";
 import { THEMES, type Theme, useUi } from "./store";
-import { PageHeader } from "./ui";
+import { Button, PageHeader } from "./ui";
+import { UPDATE_KEY, updateStatus, useUpdate } from "./updates";
 
 function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
@@ -40,6 +47,70 @@ function Check({
       />
       {children}
     </label>
+  );
+}
+
+function Updates() {
+  const autoUpdate = useUi((s) => s.autoUpdate);
+  const setAutoUpdate = useUi((s) => s.setAutoUpdate);
+  const queryClient = useQueryClient();
+  const update = useUpdate();
+  const [checking, setChecking] = useState(false);
+  const [installing, setInstalling] = useState(false);
+  const view = update.data;
+
+  const checkNow = async () => {
+    setChecking(true);
+    try {
+      await queryClient.fetchQuery({ queryKey: UPDATE_KEY, queryFn: checkForUpdate, staleTime: 0 });
+    } catch {
+      // The query keeps the error; the row shows it.
+    } finally {
+      setChecking(false);
+    }
+  };
+  const install = async () => {
+    setInstalling(true);
+    try {
+      await installUpdate();
+      await queryClient.invalidateQueries({ queryKey: UPDATE_KEY });
+    } catch (error) {
+      useUi.getState().toast(`Could not install the update: ${String(error)}`);
+      // Ask again, so the button offers what the feed has now.
+      void queryClient.invalidateQueries({ queryKey: UPDATE_KEY });
+    } finally {
+      setInstalling(false);
+    }
+  };
+
+  const status = updateStatus(view, update.error, autoUpdate || checking);
+
+  return (
+    <div className="space-y-3">
+      <p role="status">{status}</p>
+      {view?.available?.notes ? (
+        <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-md border border-line bg-pane p-3 font-sans text-[13px] text-ink-2">
+          {view.available.notes}
+        </pre>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        {view?.available ? (
+          <Button variant="primary" disabled={installing} onClick={() => void install()}>
+            {installing ? "Installing…" : "Install and restart"}
+          </Button>
+        ) : null}
+        {view?.enabled === false ? null : (
+          <Button disabled={checking || installing} onClick={() => void checkNow()}>
+            Check now
+          </Button>
+        )}
+      </div>
+      {view?.enabled === false ? null : (
+        <Check checked={autoUpdate} onChange={setAutoUpdate}>
+          Check when dummie starts, and twice a day after that
+        </Check>
+      )}
+    </div>
   );
 }
 
@@ -157,6 +228,9 @@ export function Settings() {
               Start in the menu bar when I log in
             </Check>
           </div>
+        </Row>
+        <Row title="Updates" hint="New versions come from the project's GitHub Releases.">
+          <Updates />
         </Row>
         <Row title="About">
           <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-y-1 text-[13px]">

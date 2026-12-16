@@ -60,3 +60,37 @@ export async function quitApp(): Promise<void> {
   if (inTauri()) return invoke("quit_app");
   useUi.getState().toast("The app quits");
 }
+
+export interface UpdateView {
+  /** The version running now. */
+  current: string;
+  /** False in builds made without the updater's settings (local and test builds). */
+  enabled: boolean;
+  available: { version: string; notes: string | null; date: string | null } | null;
+}
+
+/** What the browser preview offers, so the Settings row can be seen with an update. */
+const previewUpdate: UpdateView = {
+  current: "0.1.0",
+  enabled: true,
+  available: {
+    version: "0.2.0",
+    notes: "Sample release notes for the preview.",
+    date: "2026-12-20T09:00:00Z",
+  },
+};
+
+export async function checkForUpdate(): Promise<UpdateView> {
+  return inTauri() ? invoke<UpdateView>("update_check") : structuredClone(previewUpdate);
+}
+
+/** Installs the update the last check found and starts the new version. */
+export async function installUpdate(): Promise<void> {
+  if (inTauri()) return invoke("update_install");
+  const next = previewUpdate.available?.version;
+  if (next) {
+    previewUpdate.current = next;
+    previewUpdate.available = null;
+  }
+  useUi.getState().toast(`The app installs ${next ?? "the update"} and restarts`);
+}
