@@ -392,17 +392,19 @@ describe("dummie rpc (built)", () => {
     expect(await client.result("app.watch", {})).toEqual(first);
     const project = path.join(home, ".claude", "projects", "-work");
     fs.mkdirSync(project, { recursive: true });
-    fs.writeFileSync(path.join(project, "a.jsonl"), "x\n");
-    const until = Date.now() + 5000;
-    while (!client.notes.some((n) => n.method === "changed")) {
+    // macOS can drop events that land right after a watch starts, and a busy runner is
+    // slow to deliver the rest, so keep writing until a notice comes, as a live session would
+    const until = Date.now() + 15000;
+    for (let i = 0; !client.notes.some((n) => n.method === "changed"); i++) {
       if (Date.now() > until) throw new Error("no change notice");
+      if (i % 10 === 0) fs.appendFileSync(path.join(project, "a.jsonl"), "x\n");
       await new Promise((r) => setTimeout(r, 50));
     }
     expect(client.notes.find((n) => n.method === "changed")?.params).toMatchObject({
       area: expect.stringMatching(/^(store|profiles|sessions)$/),
     });
     expect(await client.close()).toBe(0);
-  });
+  }, 20000);
 
   it("reads a folder tree for strucview", async () => {
     const dir = path.join(home, "proj");
