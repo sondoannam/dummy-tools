@@ -6,7 +6,13 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!!**/dist", "!**/package-lock.json", "!CHANGELOG.md"]
+    "includes": [
+      "**",
+      "!!**/dist",
+      "!**/package-lock.json",
+      "!**/CHANGELOG.md",
+      "!desktop/src-tauri/tauri.conf.json"
+    ]
   },
   "formatter": {
     "enabled": true,
