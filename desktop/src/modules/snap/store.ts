@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import type { LangId, ThemeId } from "./highlight";
+import { keepPhoto, type Photo, savedPhoto } from "./photo";
 import type { SnapLook } from "./render";
 
 export interface Look extends SnapLook {
@@ -20,7 +21,10 @@ export const SIZES = [
 ] as const;
 
 export interface Preset
-  extends Omit<Look, "title" | "lineNumbers" | "fontSize" | "size" | "scale"> {
+  extends Omit<
+    Look,
+    "title" | "lineNumbers" | "fontSize" | "size" | "scale" | "photoBlur" | "photoDim"
+  > {
   id: string;
   title: string;
 }
@@ -111,6 +115,8 @@ const START: Look = {
   title: "",
   size: null,
   scale: 2,
+  photoBlur: 0,
+  photoDim: 0.15,
 };
 
 /** What another screen hands over, like strucview's tree. Read once, then cleared. */
@@ -124,6 +130,12 @@ interface SnapState {
   look: Look;
   saved: Preset[];
   handoff: Handoff | null;
+  /** Drop shared indent and blank edges when pasting. */
+  tidyPaste: boolean;
+  setTidyPaste: (on: boolean) => void;
+  /** Kept outside the persisted look: it can be megabytes. */
+  photo: Photo | null;
+  setPhoto: (p: Photo | null) => void;
   setLook: (patch: Partial<Look>) => void;
   applyPreset: (p: Preset) => void;
   savePreset: (title: string) => void;
@@ -145,6 +157,13 @@ export const useSnap = create<SnapState>()(
       look: START,
       saved: [],
       handoff: null,
+      tidyPaste: true,
+      setTidyPaste: (tidyPaste) => set({ tidyPaste }),
+      photo: savedPhoto(),
+      setPhoto: (photo) => {
+        keepPhoto(photo);
+        set({ photo });
+      },
       setLook: (patch) => set((s) => ({ look: { ...s.look, ...patch } })),
       applyPreset: (p) =>
         set((s) => ({
@@ -183,11 +202,16 @@ export const useSnap = create<SnapState>()(
       name: "dummie.snap",
       storage: createJSONStorage(() => localStorage),
       version: 1,
-      partialize: (s) => ({ look: s.look, saved: s.saved }),
+      partialize: (s) => ({ look: s.look, saved: s.saved, tidyPaste: s.tidyPaste }),
       // Looks saved by an older build lack newer fields; fill them from the defaults.
       merge: (persisted, current) => {
-        const p = (persisted ?? {}) as Partial<Pick<SnapState, "look" | "saved">>;
-        return { ...current, saved: p.saved ?? [], look: { ...START, ...p.look } };
+        const p = (persisted ?? {}) as Partial<Pick<SnapState, "look" | "saved" | "tidyPaste">>;
+        return {
+          ...current,
+          saved: p.saved ?? [],
+          tidyPaste: p.tidyPaste ?? true,
+          look: { ...START, ...p.look },
+        };
       },
       migrate: (persisted) => persisted as SnapState,
     },

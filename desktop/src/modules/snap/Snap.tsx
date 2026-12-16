@@ -6,11 +6,13 @@ import {
   Copy,
   Download,
   FileCode2,
+  ImagePlus,
+  Monitor,
   PanelLeftClose,
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { inTauri } from "@/lib/rpc";
 import { ResizeHandle, usePane } from "@/shell/panes";
 import { useUi } from "@/shell/store";
@@ -26,8 +28,10 @@ import {
   THEMES,
   type ThemeId,
 } from "./highlight";
+import { type Photo, photoFromFile, wallpaper } from "./photo";
 import { type Frame, type Rendered, renderSnap } from "./render";
 import { matchingPreset, PRESETS, type Preset, SIZES, useSnap } from "./store";
+import { tidy } from "./text";
 
 /** What the browser preview "finds" on the clipboard when it may not read the real one. */
 export const SAMPLE = `import { readFile } from "node:fs/promises";
@@ -51,7 +55,22 @@ const select =
   "h-8 w-full rounded-md border border-line-strong bg-pane px-2 outline-none focus:outline-2 focus:outline-focus";
 
 export function Snap() {
-  const { look, saved, setLook, applyPreset, savePreset, removePreset, takeHandoff } = useSnap();
+  const {
+    look,
+    saved,
+    setLook,
+    applyPreset,
+    savePreset,
+    removePreset,
+    takeHandoff,
+    photo,
+    setPhoto,
+    tidyPaste,
+    setTidyPaste,
+  } = useSnap();
+  const [sample, setSample] = useState(false);
+  const [dropping, setDropping] = useState(false);
+  const photoInput = useRef<HTMLInputElement>(null);
   const toast = useUi((s) => s.toast);
   const [code, setCode] = useState("");
   const [lang, setLang] = useState<LangId>("auto");
@@ -93,11 +112,15 @@ export function Snap() {
     };
   }, []);
 
-  const take = useCallback((text: string) => {
-    setCode(text.replace(/\r\n/g, "\n"));
-    setLang("auto");
-    setClipboardReady(false);
-  }, []);
+  const take = useCallback(
+    (text: string) => {
+      setCode(tidyPaste ? tidy(text) : text.replace(/\r\n?/g, "\n"));
+      setLang("auto");
+      setClipboardReady(false);
+      setSample(false);
+    },
+    [tidyPaste],
+  );
 
   // ⌘V anywhere on the screen pastes into the editor when it is empty or not focused.
   useEffect(() => {
@@ -129,7 +152,40 @@ export function Snap() {
       return;
     }
     take(SAMPLE);
-    toast("The preview pasted a sample. The app pastes what you copied.");
+    setSample(true);
+  };
+
+  const applyPhoto = async (get: () => Promise<Photo>) => {
+    try {
+      setPhoto(await get());
+      setLook({ background: "photo", padding: look.padding || 64 });
+    } catch (error) {
+      toast(
+        `Could not use that picture: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  };
+
+  const drop = {
+    onDragOver: (e: DragEvent) => {
+      if (![...e.dataTransfer.types].some((t) => t === "Files" || t === "text/plain")) return;
+      e.preventDefault();
+      setDropping(true);
+    },
+    onDragLeave: (e: DragEvent) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+    },
+    onDrop: (e: DragEvent) => {
+      e.preventDefault();
+      setDropping(false);
+      const file = [...e.dataTransfer.files].find((f) => f.type.startsWith("image/"));
+      if (file) {
+        applyPhoto(() => photoFromFile(file, file.name));
+        return;
+      }
+      const text = e.dataTransfer.getData("text/plain");
+      if (text) take(text);
+    },
   };
 
   const draw = useCallback(
@@ -137,9 +193,9 @@ export function Snap() {
       const hl = await highlight(code || " ", codeLang, look.theme);
       const measure = await monoMeasurer(look.fontSize);
       const fontCss = withFont ? await embeddedFontCss() : undefined;
-      return renderSnap(hl, look, measure, { uid, fontCss });
+      return renderSnap(hl, look, measure, { uid, fontCss, photo });
     },
-    [code, codeLang, look],
+    [code, codeLang, look, photo],
   );
 
   useEffect(() => {
@@ -186,7 +242,23 @@ export function Snap() {
     `h-8 flex-1 px-2 ${on ? "bg-ink text-pane font-semibold" : "text-ink-2 hover:bg-hover"}`;
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="relative flex h-full flex-col" {...drop}>
+      {dropping ? (
+        <div className="pointer-events-none absolute inset-3 z-20 flex items-center justify-center rounded-xl border-2 border-dashed border-focus bg-pane/85 text-[15px] font-semibold">
+          Drop an image for the background, or code to snap it
+        </div>
+      ) : null}
+      <input
+        ref={photoInput}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) applyPhoto(() => photoFromFile(file, file.name));
+        }}
+      />
       <PageHeader
         title="Snap"
         detail="Turn code into a picture for a chat, a post or a slide."
@@ -376,7 +448,65 @@ export function Snap() {
                       )}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    title={photo ? `Photo: ${photo.name}` : "Add a photo"}
+                    aria-label={photo ? "Photo" : "Add a photo"}
+                    aria-pressed={look.background === "photo"}
+                    onClick={() =>
+                      photo
+                        ? setLook({ background: "photo", padding: look.padding || 64 })
+                        : photoInput.current?.click()
+                    }
+                    className={`flex aspect-[8/5] items-center justify-center overflow-hidden rounded-md border-2 ${look.background === "photo" ? "border-ink" : "border-dashed border-line-strong hover:border-ink-3"}`}
+                  >
+                    {photo ? (
+                      <img src={photo.url} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      <ImagePlus size={16} className="text-ink-3" aria-hidden />
+                    )}
+                  </button>
                 </div>
+                {look.background === "photo" ? (
+                  <div className="mt-3 space-y-3 rounded-lg border border-line p-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      <Button size="sm" onClick={() => photoInput.current?.click()}>
+                        <ImagePlus size={14} aria-hidden />
+                        Choose image
+                      </Button>
+                      {/* The shell command that reads the wallpaper comes with the app build. */}
+                      {inTauri() ? null : (
+                        <Button size="sm" onClick={() => applyPhoto(wallpaper)}>
+                          <Monitor size={14} aria-hidden />
+                          Use my wallpaper
+                        </Button>
+                      )}
+                    </div>
+                    <p className="text-[12.5px] text-ink-3">
+                      {photo
+                        ? `${photo.name}, ${photo.w} × ${photo.h}. You can also drop an image here.`
+                        : "Choose an image, use your wallpaper, or drop an image here."}
+                      {inTauri() ? "" : " The preview stands in a sample for your wallpaper."}
+                    </p>
+                    <Slider
+                      label="Blur"
+                      value={look.photoBlur}
+                      min={0}
+                      max={40}
+                      step={2}
+                      onChange={(photoBlur) => setLook({ photoBlur })}
+                    />
+                    <Slider
+                      label="Darken"
+                      value={Math.round(look.photoDim * 100)}
+                      min={0}
+                      max={80}
+                      step={5}
+                      unit="%"
+                      onChange={(v) => setLook({ photoDim: v / 100 })}
+                    />
+                  </div>
+                ) : null}
               </fieldset>
 
               <fieldset className="m-0 min-w-0 space-y-2 border-0 p-0">
@@ -487,11 +617,24 @@ export function Snap() {
                 <span className="ml-0.5 size-1.5 rounded-full bg-[var(--cable-4)]" aria-hidden />
               ) : null}
             </Button>
-            <span id="paste-hint" className="text-ink-3">
-              {clipboardReady
-                ? "You have something copied."
-                : "Or press ⌘V anywhere on this screen."}
+            <span id="paste-hint" className={sample ? "text-warn" : "text-ink-3"}>
+              {sample
+                ? "This is sample code: the preview cannot read your clipboard. Press ⌘V to paste yours."
+                : clipboardReady
+                  ? "You have something copied."
+                  : "Or press ⌘V anywhere on this screen."}
             </span>
+            <label
+              className="flex items-center gap-1.5 text-ink-2"
+              title="Drop the indent the code shares and blank lines at the start and end"
+            >
+              <input
+                type="checkbox"
+                checked={tidyPaste}
+                onChange={(e) => setTidyPaste(e.target.checked)}
+              />
+              Tidy on paste
+            </label>
             <span className="ml-auto flex items-center gap-1">
               {code ? (
                 <Button
@@ -528,7 +671,19 @@ export function Snap() {
                 <textarea
                   ref={editor}
                   value={code}
-                  onChange={(e) => setCode(e.target.value)}
+                  onChange={(e) => {
+                    setCode(e.target.value);
+                    setSample(false);
+                  }}
+                  onPaste={(e) => {
+                    // Replacing everything counts as a fresh paste, so it is tidied too.
+                    const el = e.currentTarget;
+                    const text = e.clipboardData.getData("text/plain");
+                    if (text && el.selectionStart === 0 && el.selectionEnd === el.value.length) {
+                      e.preventDefault();
+                      take(text);
+                    }
+                  }}
                   spellCheck={false}
                   aria-label="Code"
                   placeholder="Paste or type code here"
@@ -653,9 +808,11 @@ function Slider({
   min,
   max,
   step,
+  unit = "px",
   onChange,
 }: {
   label: string;
+  unit?: string;
   value: number;
   min: number;
   max: number;
@@ -666,7 +823,10 @@ function Slider({
     <label className="block">
       <span className="mb-1.5 flex justify-between font-semibold">
         {label}
-        <span className="font-normal text-ink-3 tabular-nums">{value}px</span>
+        <span className="font-normal text-ink-3 tabular-nums">
+          {value}
+          {unit}
+        </span>
       </span>
       <input
         type="range"

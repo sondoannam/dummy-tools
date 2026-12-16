@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BACKGROUNDS } from "@/modules/snap/backgrounds";
 import { detectLang, highlight } from "@/modules/snap/highlight";
 import { renderSnap, type SnapLook, wrap } from "@/modules/snap/render";
+import { tidy } from "@/modules/snap/text";
 
 const look: SnapLook = {
   background: "ridge",
@@ -12,6 +13,8 @@ const look: SnapLook = {
   title: "a<b>.ts",
   shadow: true,
   size: null,
+  photoBlur: 0,
+  photoDim: 0,
 };
 const measure = (t: string) => t.length * 9;
 
@@ -75,5 +78,23 @@ describe("snap", () => {
     expect([r.width, r.height]).toEqual([1080, 1080]);
     expect(r.hidden).toBeGreaterThan(0);
     expect(r.svg).toContain("linearGradient");
+  });
+
+  it("tidies pasted code: shared indent and blank edges go, inner shape stays", () => {
+    expect(tidy("\n\n    if (a) {\n      b();\n\n    }  \n\n")).toBe("if (a) {\n  b();\n\n}");
+  });
+
+  it("puts a photo behind the window, blurred and darkened", async () => {
+    const code = await highlight("x", "text", "nord");
+    const photo = { url: "data:image/jpeg;base64,AAAA", w: 10, h: 10, name: "p.jpg" };
+    const r = renderSnap(
+      code,
+      { ...look, background: "photo", photoBlur: 8, photoDim: 0.3 },
+      measure,
+      { photo },
+    );
+    expect(r.svg).toContain('href="data:image/jpeg;base64,AAAA"');
+    expect(r.svg).toContain("feGaussianBlur");
+    expect(r.svg).toContain('opacity="0.30"');
   });
 });

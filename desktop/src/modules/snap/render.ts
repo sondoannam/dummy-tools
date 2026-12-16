@@ -1,6 +1,7 @@
 import type { ThemedToken } from "shiki/core";
 import { backgroundById } from "./backgrounds";
 import type { Highlighted } from "./highlight";
+import type { Photo } from "./photo";
 
 /**
  * One picture, built as an SVG string. The preview shows this SVG and the exports are made
@@ -18,6 +19,9 @@ export interface SnapLook {
   lineNumbers: boolean;
   title: string;
   shadow: boolean;
+  /** With the "photo" background: blur in px and how dark to make it, 0 to 1. */
+  photoBlur: number;
+  photoDim: number;
   /** A fixed picture size in px at 1x. null fits the picture to the code. */
   size: { w: number; h: number } | null;
 }
@@ -39,7 +43,7 @@ export function renderSnap(
   code: Highlighted,
   look: SnapLook,
   measure: (text: string) => number,
-  options: { uid?: string; fontCss?: string } = {},
+  options: { uid?: string; fontCss?: string; photo?: Photo | null } = {},
 ): Rendered {
   const uid = options.uid ?? "snap";
   const { fontSize, frame, padding } = look;
@@ -98,7 +102,13 @@ export function renderSnap(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
   );
   if (options.fontCss) parts.push(`<style>${options.fontCss}</style>`);
-  if (framed) parts.push(backgroundById(look.background).draw(width, height, uid));
+  if (framed) {
+    parts.push(
+      look.background === "photo" && options.photo
+        ? photoBackground(options.photo, width, height, look, uid)
+        : backgroundById(look.background).draw(width, height, uid),
+    );
+  }
   if (look.shadow && framed) {
     parts.push(
       `<defs><filter id="${uid}-shadow" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="${Math.round(padding * 0.25 + 8)}" stdDeviation="${Math.round(padding * 0.3 + 10)}" flood-color="#000" flood-opacity="0.42"/></filter></defs>`,
@@ -153,6 +163,28 @@ export function renderSnap(
   });
   parts.push("</g></g></svg>");
   return { svg: parts.join(""), width, height, hidden };
+}
+
+/** The photo covers the picture; blurred edges are pushed outside so they do not fade. */
+function photoBackground(photo: Photo, w: number, h: number, look: SnapLook, uid: string): string {
+  const blur = Math.max(0, look.photoBlur);
+  const grow = blur * 3;
+  const parts = [`<defs><clipPath id="${uid}-clip"><rect width="${w}" height="${h}"/></clipPath>`];
+  if (blur > 0) {
+    parts.push(
+      `<filter id="${uid}-blur" x="0" y="0" width="100%" height="100%"><feGaussianBlur stdDeviation="${blur}"/></filter>`,
+    );
+  }
+  parts.push("</defs>");
+  parts.push(
+    `<g clip-path="url(#${uid}-clip)"><image href="${photo.url}" x="${-grow}" y="${-grow}" width="${w + grow * 2}" height="${h + grow * 2}" preserveAspectRatio="xMidYMid slice"${blur > 0 ? ` filter="url(#${uid}-blur)"` : ""}/></g>`,
+  );
+  if (look.photoDim > 0) {
+    parts.push(
+      `<rect width="${w}" height="${h}" fill="#000" opacity="${look.photoDim.toFixed(2)}"/>`,
+    );
+  }
+  return parts.join("");
 }
 
 interface Row {
