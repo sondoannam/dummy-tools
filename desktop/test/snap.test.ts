@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { BACKGROUNDS } from "@/modules/snap/backgrounds";
+import { detectLang, highlight } from "@/modules/snap/highlight";
+import { renderSnap, type SnapLook } from "@/modules/snap/render";
+
+const look: SnapLook = {
+  background: "ridge",
+  frame: "mac",
+  padding: 64,
+  fontSize: 15,
+  lineNumbers: true,
+  title: "a<b>.ts",
+  shadow: true,
+};
+const measure = (t: string) => t.length * 9;
+
+describe("snap", () => {
+  it("guesses common languages", () => {
+    expect(detectLang('const a: string = "x";')).toBe("typescript");
+    expect(detectLang("fn main() {\n  let mut x = 1;\n}")).toBe("rust");
+    expect(detectLang("def go():\n    return 1")).toBe("python");
+    expect(detectLang('{"a": 1}')).toBe("json");
+    expect(detectLang("dummy-tools\n├── src\n│   └── cli.ts\n└── README.md")).toBe("tree");
+    expect(detectLang("return (<div>hi</div>)")).toBe("tsx");
+    expect(detectLang("just words")).toBe("text");
+  });
+
+  it("draws code as escaped SVG with a frame, numbers and a background", async () => {
+    const code = await highlight('if (a < b) {\n  say("hi");\n}\n\n', "typescript", "nord");
+    const r = renderSnap(code, look, measure);
+    expect(r.svg.startsWith("<svg")).toBe(true);
+    expect(r.svg).toContain("&lt;");
+    expect(r.svg).not.toContain("a<b>");
+    expect(r.svg).toContain("a&lt;b&gt;.ts");
+    expect(r.svg).toContain("#ff5f57");
+    expect(r.svg).toContain(">3</text>");
+    expect(r.svg).not.toContain(">4</text>");
+    expect(r.width).toBeGreaterThan(280 + 128 - 1);
+  });
+
+  it("leaves the background out with no padding", async () => {
+    const code = await highlight("x", "text", "github-light");
+    const r = renderSnap(code, { ...look, padding: 0, frame: "none" }, measure);
+    expect(code.light).toBe(true);
+    expect(r.svg).not.toContain("linearGradient");
+  });
+
+  it("marks folders in a tree", async () => {
+    const code = await highlight("app\n├── src\n│   └── cli.ts\n└── README.md", "tree", "nord");
+    const names = code.lines.map((l) => l.at(-1));
+    expect(names.map((t) => t?.fontStyle)).toEqual([2, 2, 0, 0]);
+  });
+
+  it("draws every background", () => {
+    for (const b of BACKGROUNDS) {
+      const svg = b.draw(800, 500, "t");
+      if (b.kind !== "none") expect(svg.length).toBeGreaterThan(20);
+      expect(svg).not.toContain("NaN");
+    }
+  });
+});

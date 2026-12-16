@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Command } from "cmdk";
 import { Monitor, Moon, Sun } from "lucide-react";
-import { modules } from "@/modules";
+import { moduleGroups } from "@/modules";
 import { THEMES, useUi } from "./store";
 
 /** Every screen and every action of every module, a keystroke away. */
@@ -36,8 +36,8 @@ export function Palette() {
       />
       <Command.List className="max-h-[50vh] overflow-y-auto p-1.5 scrollbar-thin">
         <Command.Empty className="px-3 py-6 text-center text-ink-3">Nothing matches</Command.Empty>
-        {modules.map((m) => (
-          <Command.Group key={m.id} heading={m.title} className={group}>
+        {moduleGroups.map((m) => (
+          <Command.Group key={m.title} heading={m.title} className={group}>
             {m.nav.map((n) => (
               <Command.Item
                 key={n.path}
@@ -49,7 +49,7 @@ export function Palette() {
                 {n.title}
               </Command.Item>
             ))}
-            {(m.commands ?? []).map((c) => (
+            {m.commands.map((c) => (
               <Command.Item
                 key={c.id}
                 value={c.title}

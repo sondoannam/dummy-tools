@@ -98,6 +98,32 @@ describe("screens against the fixtures", () => {
     expect(document.querySelector("pre")?.textContent).toContain("├── desktop");
   });
 
+  it("strucview hands its tree to Snap, which draws it", async () => {
+    const router = show("/strucview");
+    await screen.findByText(/entries$/);
+    fireEvent.click(screen.getByRole("button", { name: "Create image" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/snap"));
+    const code = (await screen.findByRole("textbox", { name: "Code" })) as HTMLTextAreaElement;
+    expect(code.value).toContain("├── desktop");
+    expect((screen.getByRole("textbox", { name: "Window title" }) as HTMLInputElement).value).toBe(
+      "dummy-tools",
+    );
+    const preview = await screen.findByRole(
+      "img",
+      { name: "Preview of the picture" },
+      { timeout: 4000 },
+    );
+    expect(preview.querySelector("svg")).toBeTruthy();
+  });
+
+  it("Snap pastes a sample in the preview when the clipboard cannot be read", async () => {
+    show("/snap");
+    fireEvent.click(await screen.findByRole("button", { name: /Paste your clipboard/ }));
+    const code = (await screen.findByRole("textbox", { name: "Code" })) as HTMLTextAreaElement;
+    await waitFor(() => expect(code.value).toContain("loadConfig"));
+    expect(screen.getByRole("combobox", { name: "Language" })).toHaveProperty("value", "auto");
+  });
+
   it("usage can be recorded for a profile that does not record it yet", async () => {
     show("/usage");
     const side = await screen.findByRole("region", { name: "Usage of side" });

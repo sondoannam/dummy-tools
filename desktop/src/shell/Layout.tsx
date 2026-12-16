@@ -3,7 +3,7 @@ import { Archive, PanelTop, Search, Settings, X } from "lucide-react";
 import { useEffect } from "react";
 import { useRpc } from "@/lib/queries";
 import { inTauri } from "@/lib/rpc";
-import { modules } from "@/modules";
+import { moduleGroups } from "@/modules";
 import { Palette } from "./Palette";
 import { applyTheme, useUi } from "./store";
 import { Kbd } from "./ui";
@@ -119,8 +119,8 @@ export function Layout() {
           <Kbd>{modKey} K</Kbd>
         </button>
         <nav aria-label="Main" className="flex flex-1 flex-col gap-4">
-          {modules.map((m) => (
-            <div key={m.id}>
+          {moduleGroups.map((m) => (
+            <div key={m.title}>
               <p className="mb-1 px-2.5 text-[12px] font-semibold text-ink-3">{m.title}</p>
               <div className="flex flex-col gap-0.5">
                 {m.nav.map((n) => (

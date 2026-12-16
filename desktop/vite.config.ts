@@ -6,8 +6,9 @@ import { defineConfig } from "vitest/config";
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 
-// The browser preview takes its fonts from Google Fonts, so the published page carries no
-// font files of its own; the app bundles them from @fontsource and works offline.
+// The browser preview takes its page fonts from Google Fonts; the app bundles them from
+// @fontsource and works offline. Font files imported by URL (Snap embeds the mono font in
+// the images it exports) are left alone, so both builds carry those few files.
 const FONTS =
   "https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono&family=Atkinson+Hyperlegible+Next:wght@400;600;700&display=swap";
 
@@ -16,7 +17,7 @@ function webFonts(): Plugin {
     name: "dummie-web-fonts",
     enforce: "pre",
     resolveId(id) {
-      return id.startsWith("@fontsource/") ? "\0empty.css" : null;
+      return id.startsWith("@fontsource/") && id.endsWith(".css") ? "\0empty.css" : null;
     },
     load(id) {
       return id === "\0empty.css" ? "" : null;
