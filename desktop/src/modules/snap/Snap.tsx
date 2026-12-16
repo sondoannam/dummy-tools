@@ -1,6 +1,18 @@
-import { Check, ClipboardPaste, Copy, Download, FileCode2, Trash2 } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  ClipboardPaste,
+  Copy,
+  Download,
+  FileCode2,
+  PanelLeftClose,
+  SlidersHorizontal,
+  Trash2,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { inTauri } from "@/lib/rpc";
+import { ResizeHandle, usePane } from "@/shell/panes";
 import { useUi } from "@/shell/store";
 import { Button, PageHeader } from "@/shell/ui";
 import { BACKGROUNDS, thumbnail } from "./backgrounds";
@@ -15,7 +27,7 @@ import {
   type ThemeId,
 } from "./highlight";
 import { type Frame, type Rendered, renderSnap } from "./render";
-import { matchingPreset, PRESETS, type Preset, useSnap } from "./store";
+import { matchingPreset, PRESETS, type Preset, SIZES, useSnap } from "./store";
 
 /** What the browser preview "finds" on the clipboard when it may not read the real one. */
 export const SAMPLE = `import { readFile } from "node:fs/promises";
@@ -48,6 +60,11 @@ export function Snap() {
   const [copied, setCopied] = useState(false);
   const [naming, setNaming] = useState<string | null>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
+  const panel = usePane("snap.look", 300, 248, 440);
+  const editorPane = usePane("snap.editor", 200, 96, 640);
+  const sizeId = look.size
+    ? (SIZES.find((z) => z.size?.w === look.size?.w && z.size?.h === look.size?.h)?.id ?? "custom")
+    : "auto";
 
   const detected = useMemo(() => detectLang(code), [code]);
   const codeLang: CodeLang = lang === "auto" ? detected : lang;
@@ -147,7 +164,7 @@ export function Snap() {
 
   const pngOf = async () => {
     const r = await draw(true, "snap");
-    return toPng(r.svg, r.width, r.height, 2);
+    return toPng(r.svg, r.width, r.height, look.scale);
   };
 
   const copyImage = async () => {
@@ -190,182 +207,274 @@ export function Snap() {
           </>
         }
       />
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,300px)_minmax(0,1fr)] max-[860px]:grid-cols-[minmax(0,1fr)]">
-        <form
-          aria-label="Look"
-          className="space-y-5 overflow-y-auto border-r border-line px-5 py-5 scrollbar-thin"
-          onSubmit={(e) => e.preventDefault()}
-        >
-          <fieldset className="m-0 min-w-0 border-0 p-0">
-            <legend className={field}>Presets</legend>
-            <div className="grid grid-cols-2 gap-2">
-              {[...PRESETS, ...saved].map((p) => (
-                <PresetButton
-                  key={p.id}
-                  preset={p}
-                  on={current?.id === p.id}
-                  onPick={() => applyPreset(p)}
-                  onRemove={p.id.startsWith("mine-") ? () => removePreset(p.id) : undefined}
-                />
-              ))}
-            </div>
-            {naming === null ? (
-              <button
-                type="button"
-                disabled={!!current}
-                onClick={() => setNaming("")}
-                className="mt-2 text-[13px] font-semibold text-ink-2 underline-offset-2 hover:underline disabled:text-ink-3 disabled:no-underline"
-              >
-                {current ? `Using ${current.title}` : "Save this look as a preset"}
-              </button>
-            ) : (
-              <span className="mt-2 flex gap-1.5">
+      <div className="flex min-h-0 flex-1">
+        {panel.collapsed ? (
+          <div className="flex shrink-0 flex-col items-center border-r border-line px-1.5 py-3">
+            <button
+              type="button"
+              onClick={() => panel.setCollapsed(false)}
+              aria-label="Show the look settings"
+              title="Show the look settings"
+              className="rounded-md p-1.5 text-ink-2 hover:bg-hover hover:text-ink"
+            >
+              <SlidersHorizontal size={16} aria-hidden />
+            </button>
+          </div>
+        ) : (
+          <>
+            <form
+              aria-label="Look"
+              style={{ width: panel.size }}
+              className="shrink-0 space-y-5 overflow-y-auto border-r border-line px-5 pt-3 pb-5 scrollbar-thin max-[860px]:hidden"
+              onSubmit={(e) => e.preventDefault()}
+            >
+              <div className="-mb-2 flex items-center justify-between">
+                <span className="text-[12px] font-semibold text-ink-3">Look</span>
+                <button
+                  type="button"
+                  onClick={() => panel.setCollapsed(true)}
+                  aria-label="Hide the look settings"
+                  title="Hide the look settings"
+                  className="rounded-md p-1 text-ink-3 hover:bg-hover hover:text-ink"
+                >
+                  <PanelLeftClose size={15} aria-hidden />
+                </button>
+              </div>
+              <fieldset className="m-0 min-w-0 border-0 p-0">
+                <legend className={field}>Presets</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {[...PRESETS, ...saved].map((p) => (
+                    <PresetButton
+                      key={p.id}
+                      preset={p}
+                      on={current?.id === p.id}
+                      onPick={() => applyPreset(p)}
+                      onRemove={p.id.startsWith("mine-") ? () => removePreset(p.id) : undefined}
+                    />
+                  ))}
+                </div>
+                {naming === null ? (
+                  <button
+                    type="button"
+                    disabled={!!current}
+                    onClick={() => setNaming("")}
+                    className="mt-2 text-[13px] font-semibold text-ink-2 underline-offset-2 hover:underline disabled:text-ink-3 disabled:no-underline"
+                  >
+                    {current ? `Using ${current.title}` : "Save this look as a preset"}
+                  </button>
+                ) : (
+                  <span className="mt-2 flex gap-1.5">
+                    <input
+                      // biome-ignore lint/a11y/noAutofocus: the field opens because you asked to name it
+                      autoFocus
+                      value={naming}
+                      onChange={(e) => setNaming(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") setNaming(null);
+                        if (e.key === "Enter" && naming.trim()) {
+                          savePreset(naming.trim());
+                          setNaming(null);
+                        }
+                      }}
+                      placeholder="Name"
+                      aria-label="Preset name"
+                      className="h-8 w-full rounded-md border border-line-strong bg-pane px-2.5 outline-none focus:outline-2 focus:outline-focus"
+                    />
+                    <Button
+                      disabled={!naming.trim()}
+                      onClick={() => {
+                        savePreset(naming.trim());
+                        setNaming(null);
+                      }}
+                    >
+                      Save
+                    </Button>
+                  </span>
+                )}
+              </fieldset>
+
+              <label className="block">
+                <span className={field}>Syntax theme</span>
+                <select
+                  value={look.theme}
+                  onChange={(e) => setLook({ theme: e.target.value as ThemeId })}
+                  className={select}
+                >
+                  {THEMES.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block">
+                <span className={field}>Language</span>
+                <select
+                  value={lang}
+                  onChange={(e) => setLang(e.target.value as LangId)}
+                  className={select}
+                >
+                  {LANGS.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.id === "auto"
+                        ? `Detect (${LANGS.find((x) => x.id === detected)?.title ?? "Plain text"})`
+                        : l.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <fieldset className="m-0 min-w-0 space-y-2.5 border-0 p-0">
+                <legend className={field}>Window</legend>
+                <div className="flex overflow-hidden rounded-md border border-line-strong">
+                  {FRAMES.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      aria-pressed={look.frame === f.id}
+                      onClick={() => setLook({ frame: f.id })}
+                      className={segment(look.frame === f.id)}
+                    >
+                      {f.title}
+                    </button>
+                  ))}
+                </div>
                 <input
-                  // biome-ignore lint/a11y/noAutofocus: the field opens because you asked to name it
-                  autoFocus
-                  value={naming}
-                  onChange={(e) => setNaming(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Escape") setNaming(null);
-                    if (e.key === "Enter" && naming.trim()) {
-                      savePreset(naming.trim());
-                      setNaming(null);
-                    }
-                  }}
-                  placeholder="Name"
-                  aria-label="Preset name"
-                  className="h-8 w-full rounded-md border border-line-strong bg-pane px-2.5 outline-none focus:outline-2 focus:outline-focus"
+                  value={look.title}
+                  onChange={(e) => setLook({ title: e.target.value })}
+                  disabled={look.frame === "none"}
+                  placeholder="Title, like config.ts"
+                  aria-label="Window title"
+                  className="h-8 w-full rounded-md border border-line-strong bg-pane px-2.5 font-mono text-[12.5px] outline-none placeholder:font-sans placeholder:text-ink-3 focus:outline-2 focus:outline-focus disabled:opacity-45"
                 />
-                <Button
-                  disabled={!naming.trim()}
-                  onClick={() => {
-                    savePreset(naming.trim());
-                    setNaming(null);
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={look.lineNumbers}
+                    onChange={(e) => setLook({ lineNumbers: e.target.checked })}
+                  />
+                  Line numbers
+                </label>
+              </fieldset>
+
+              <fieldset className="m-0 min-w-0 border-0 p-0">
+                <legend className={field}>Background</legend>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {BACKGROUNDS.map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      title={b.title}
+                      aria-label={b.title}
+                      aria-pressed={look.background === b.id}
+                      onClick={() => setLook({ background: b.id, padding: look.padding || 48 })}
+                      className={`aspect-[8/5] overflow-hidden rounded-md border-2 ${look.background === b.id ? "border-ink" : "border-transparent hover:border-line-strong"} ${b.kind === "none" ? "checker" : ""}`}
+                    >
+                      {b.kind === "none" ? null : (
+                        <img src={thumbnail(b.id)} alt="" className="h-full w-full object-cover" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              <fieldset className="m-0 min-w-0 space-y-2 border-0 p-0">
+                <legend className={field}>Picture size</legend>
+                <select
+                  aria-label="Picture size"
+                  value={sizeId}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    if (id === "custom") setLook({ size: look.size ?? { w: 1600, h: 900 } });
+                    else setLook({ size: SIZES.find((z) => z.id === id)?.size ?? null });
                   }}
+                  className={select}
                 >
-                  Save
-                </Button>
-              </span>
-            )}
-          </fieldset>
+                  {SIZES.map((z) => (
+                    <option key={z.id} value={z.id}>
+                      {z.title}
+                    </option>
+                  ))}
+                  <option value="custom">Custom</option>
+                </select>
+                {sizeId === "custom" && look.size ? (
+                  <span className="flex items-center gap-1.5">
+                    <NumberBox
+                      label="Width"
+                      value={look.size.w}
+                      onChange={(w) => look.size && setLook({ size: { ...look.size, w } })}
+                    />
+                    <span className="text-ink-3">×</span>
+                    <NumberBox
+                      label="Height"
+                      value={look.size.h}
+                      onChange={(h) => look.size && setLook({ size: { ...look.size, h } })}
+                    />
+                  </span>
+                ) : null}
+                <p className="text-[12.5px] text-ink-3">
+                  {look.size
+                    ? "Long lines wrap to fit. Lines that run past the bottom are left out."
+                    : "The picture grows with the code."}
+                </p>
+                <span className="block">
+                  <span className="mb-1 block text-[13px] text-ink-2" id="scale-label">
+                    PNG sharpness
+                  </span>
+                  <span
+                    role="radiogroup"
+                    aria-labelledby="scale-label"
+                    className="flex overflow-hidden rounded-md border border-line-strong"
+                  >
+                    {[1, 2, 3, 4].map((n) => (
+                      // biome-ignore lint/a11y/useSemanticElements: a segmented control, styled as buttons
+                      <button
+                        key={n}
+                        type="button"
+                        role="radio"
+                        aria-checked={look.scale === n}
+                        onClick={() => setLook({ scale: n })}
+                        className={segment(look.scale === n)}
+                      >
+                        {n}x
+                      </button>
+                    ))}
+                  </span>
+                </span>
+              </fieldset>
 
-          <label className="block">
-            <span className={field}>Syntax theme</span>
-            <select
-              value={look.theme}
-              onChange={(e) => setLook({ theme: e.target.value as ThemeId })}
-              className={select}
-            >
-              {THEMES.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.title}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="block">
-            <span className={field}>Language</span>
-            <select
-              value={lang}
-              onChange={(e) => setLang(e.target.value as LangId)}
-              className={select}
-            >
-              {LANGS.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.id === "auto"
-                    ? `Detect (${LANGS.find((x) => x.id === detected)?.title ?? "Plain text"})`
-                    : l.title}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <fieldset className="m-0 min-w-0 space-y-2.5 border-0 p-0">
-            <legend className={field}>Window</legend>
-            <div className="flex overflow-hidden rounded-md border border-line-strong">
-              {FRAMES.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  aria-pressed={look.frame === f.id}
-                  onClick={() => setLook({ frame: f.id })}
-                  className={segment(look.frame === f.id)}
-                >
-                  {f.title}
-                </button>
-              ))}
-            </div>
-            <input
-              value={look.title}
-              onChange={(e) => setLook({ title: e.target.value })}
-              disabled={look.frame === "none"}
-              placeholder="Title, like config.ts"
-              aria-label="Window title"
-              className="h-8 w-full rounded-md border border-line-strong bg-pane px-2.5 font-mono text-[12.5px] outline-none placeholder:font-sans placeholder:text-ink-3 focus:outline-2 focus:outline-focus disabled:opacity-45"
-            />
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={look.lineNumbers}
-                onChange={(e) => setLook({ lineNumbers: e.target.checked })}
+              <Slider
+                label="Padding"
+                value={look.padding}
+                min={0}
+                max={128}
+                step={8}
+                onChange={(padding) => setLook({ padding })}
               />
-              Line numbers
-            </label>
-          </fieldset>
+              <Slider
+                label="Font size"
+                value={look.fontSize}
+                min={12}
+                max={22}
+                step={1}
+                onChange={(fontSize) => setLook({ fontSize })}
+              />
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={look.shadow}
+                  disabled={look.padding === 0}
+                  onChange={(e) => setLook({ shadow: e.target.checked })}
+                />
+                Shadow under the window
+              </label>
+            </form>
+            <ResizeHandle pane={panel} label="Look settings width" className="max-[860px]:hidden" />
+          </>
+        )}
 
-          <fieldset className="m-0 min-w-0 border-0 p-0">
-            <legend className={field}>Background</legend>
-            <div className="grid grid-cols-4 gap-1.5">
-              {BACKGROUNDS.map((b) => (
-                <button
-                  key={b.id}
-                  type="button"
-                  title={b.title}
-                  aria-label={b.title}
-                  aria-pressed={look.background === b.id}
-                  onClick={() => setLook({ background: b.id, padding: look.padding || 48 })}
-                  className={`aspect-[8/5] overflow-hidden rounded-md border-2 ${look.background === b.id ? "border-ink" : "border-transparent hover:border-line-strong"} ${b.kind === "none" ? "checker" : ""}`}
-                >
-                  {b.kind === "none" ? null : (
-                    <img src={thumbnail(b.id)} alt="" className="h-full w-full object-cover" />
-                  )}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-
-          <Slider
-            label="Padding"
-            value={look.padding}
-            min={0}
-            max={128}
-            step={8}
-            onChange={(padding) => setLook({ padding })}
-          />
-          <Slider
-            label="Font size"
-            value={look.fontSize}
-            min={12}
-            max={22}
-            step={1}
-            onChange={(fontSize) => setLook({ fontSize })}
-          />
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={look.shadow}
-              disabled={look.padding === 0}
-              onChange={(e) => setLook({ shadow: e.target.checked })}
-            />
-            Shadow under the window
-          </label>
-        </form>
-
-        <section
-          aria-label="Code and preview"
-          className="flex min-h-0 flex-col overflow-y-auto scrollbar-thin"
-        >
+        <section aria-label="Code and preview" className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-2.5">
             <Button
               variant={clipboardReady ? "primary" : "plain"}
@@ -383,44 +492,72 @@ export function Snap() {
                 ? "You have something copied."
                 : "Or press ⌘V anywhere on this screen."}
             </span>
-            {code ? (
+            <span className="ml-auto flex items-center gap-1">
+              {code ? (
+                <Button
+                  variant="quiet"
+                  size="sm"
+                  onClick={() => {
+                    setCode("");
+                    editorPane.setCollapsed(false);
+                    setTimeout(() => editor.current?.focus());
+                  }}
+                >
+                  <Trash2 size={14} aria-hidden />
+                  Clear
+                </Button>
+              ) : null}
               <Button
                 variant="quiet"
                 size="sm"
-                className="ml-auto"
-                onClick={() => {
-                  setCode("");
-                  editor.current?.focus();
-                }}
+                aria-expanded={!editorPane.collapsed}
+                onClick={editorPane.toggle}
               >
-                <Trash2 size={14} aria-hidden />
-                Clear
+                {editorPane.collapsed ? (
+                  <ChevronDown size={14} aria-hidden />
+                ) : (
+                  <ChevronUp size={14} aria-hidden />
+                )}
+                {editorPane.collapsed ? "Show code" : "Hide code"}
               </Button>
-            ) : null}
+            </span>
           </div>
-          <textarea
-            ref={editor}
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            spellCheck={false}
-            aria-label="Code"
-            placeholder="Paste or type code here"
-            rows={Math.min(14, Math.max(6, code.split("\n").length + 1))}
-            className="block w-full resize-y border-b border-line bg-raised px-5 py-3 font-mono text-[13px] leading-[1.55] outline-none placeholder:font-sans placeholder:text-ink-3"
-          />
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 px-5 py-6">
+          {editorPane.collapsed ? null : (
+            <>
+              <div style={{ height: editorPane.size }} className="shrink-0 px-5 pt-4 pb-3">
+                <textarea
+                  ref={editor}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  spellCheck={false}
+                  aria-label="Code"
+                  placeholder="Paste or type code here"
+                  className="block h-full w-full resize-none rounded-lg border border-line bg-raised px-4 py-3 font-mono text-[13px] leading-[1.55] outline-none scrollbar-thin placeholder:font-sans placeholder:text-ink-3 focus:border-line-strong focus:outline-2 focus:outline-focus"
+                />
+              </div>
+              <ResizeHandle pane={editorPane} label="Code editor height" axis="y" />
+            </>
+          )}
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 overflow-auto border-t border-line px-5 py-6 scrollbar-thin">
             {rendered ? (
               <>
                 <div
                   role="img"
                   aria-label="Preview of the picture"
-                  className="checker max-w-full overflow-hidden rounded-sm [&>svg]:block [&>svg]:h-auto [&>svg]:max-w-full"
+                  className="checker max-h-full max-w-full overflow-hidden rounded-sm [&>svg]:block [&>svg]:h-auto [&>svg]:max-h-[calc(100vh-260px)] [&>svg]:w-auto [&>svg]:max-w-full"
                   // The SVG is built by renderSnap from escaped text, never from raw markup.
                   // biome-ignore lint/security/noDangerouslySetInnerHtml: see above
                   dangerouslySetInnerHTML={{ __html: rendered.svg }}
                 />
                 <p className="text-[12.5px] text-ink-3">
-                  {rendered.width * 2} × {rendered.height * 2} px PNG
+                  {rendered.width * look.scale} × {rendered.height * look.scale} px PNG
+                  {rendered.hidden > 0 ? (
+                    <span className="text-warn">
+                      {" "}
+                      · {rendered.hidden} {rendered.hidden === 1 ? "line does" : "lines do"} not
+                      fit. Pick a taller size or a smaller font.
+                    </span>
+                  ) : null}
                 </p>
               </>
             ) : (
@@ -478,6 +615,35 @@ function PresetButton({
         </button>
       ) : null}
     </div>
+  );
+}
+
+function NumberBox({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (v: number) => void;
+}) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => setDraft(String(value)), [value]);
+  const commit = () => {
+    const n = Math.round(Number(draft));
+    if (Number.isFinite(n) && n >= 320 && n <= 4096) onChange(n);
+    else setDraft(String(value));
+  };
+  return (
+    <input
+      inputMode="numeric"
+      aria-label={label}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === "Enter" && commit()}
+      className="h-8 w-full min-w-0 rounded-md border border-line-strong bg-pane px-2 text-center tabular-nums outline-none focus:outline-2 focus:outline-focus"
+    />
   );
 }
 

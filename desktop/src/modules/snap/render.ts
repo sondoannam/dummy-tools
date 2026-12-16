@@ -18,6 +18,8 @@ export interface SnapLook {
   lineNumbers: boolean;
   title: string;
   shadow: boolean;
+  /** A fixed picture size in px at 1x. null fits the picture to the code. */
+  size: { w: number; h: number } | null;
 }
 
 export const FONT_FAMILY = "Atkinson Hyperlegible Mono";
@@ -28,6 +30,8 @@ export interface Rendered {
   svg: string;
   width: number;
   height: number;
+  /** Lines cut off because they do not fit in a fixed size. */
+  hidden: number;
 }
 
 /** `measure` gives the drawn width of a line at the look's font size. */
@@ -46,31 +50,63 @@ export function renderSnap(
   const lines = trimTrailingBlank(code.lines);
   const digits = String(lines.length).length;
   const gutter = look.lineNumbers ? measure("9".repeat(digits)) + 18 : 0;
-  const textWidth = Math.max(0, ...lines.map((l) => measure(l.map((t) => t.content).join(""))));
   const titleRoom = look.title && frame !== "none" ? measure(look.title) * 0.9 + 180 : 0;
-  const winW = Math.ceil(Math.max(280, titleRoom, textWidth + gutter + padX * 2));
-  const winH = Math.ceil(bar + padY * 2 + Math.max(1, lines.length) * lineHeight);
-  const width = winW + padding * 2;
-  const height = winH + padding * 2;
+  const rowWidth = (row: ThemedToken[]) => measure(row.map((t) => t.content).join(""));
+
+  let rows: Row[] = lines.map((tokens, i) => ({ tokens, n: i + 1 }));
+  let width: number;
+  let height: number;
+  let winW: number;
+  let hidden = 0;
+  if (look.size) {
+    // A fixed size: long lines wrap to the room there is, and lines past the bottom are cut.
+    width = look.size.w;
+    height = look.size.h;
+    const room = Math.max(240, width - padding * 2);
+    const textRoom = Math.max(60, room - gutter - padX * 2);
+    rows = lines.flatMap((tokens, i) =>
+      wrap(tokens, textRoom, measure).map((t, k) => ({ tokens: t, n: k === 0 ? i + 1 : null })),
+    );
+    const widest = Math.max(0, ...rows.map((r) => rowWidth(r.tokens)));
+    winW = Math.ceil(Math.min(room, Math.max(280, titleRoom, widest + gutter + padX * 2)));
+    const fit = Math.max(
+      1,
+      Math.floor((Math.max(120, height - padding * 2) - bar - padY * 2) / lineHeight),
+    );
+    if (rows.length > fit) {
+      hidden = rows.length - fit;
+      rows = rows.slice(0, fit);
+    }
+  } else {
+    const textWidth = Math.max(0, ...lines.map(rowWidth));
+    winW = Math.ceil(Math.max(280, titleRoom, textWidth + gutter + padX * 2));
+    width = winW + padding * 2;
+    height = 0;
+  }
+  const winH = Math.ceil(bar + padY * 2 + Math.max(1, rows.length) * lineHeight);
+  if (!look.size) height = winH + padding * 2;
+  const left = Math.round((width - winW) / 2);
+  const topEdge = Math.round((height - winH) / 2);
+  const framed = width > winW || height > winH;
 
   const chrome = code.light ? "rgba(0,0,0,0.10)" : "rgba(255,255,255,0.10)";
   const muted = withAlpha(code.fg, 0.55);
-  const radius = padding === 0 ? 0 : 11;
+  const radius = framed ? 11 : 0;
 
   const parts: string[] = [];
   parts.push(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
   );
   if (options.fontCss) parts.push(`<style>${options.fontCss}</style>`);
-  if (padding > 0) parts.push(backgroundById(look.background).draw(width, height, uid));
-  if (look.shadow && padding > 0) {
+  if (framed) parts.push(backgroundById(look.background).draw(width, height, uid));
+  if (look.shadow && framed) {
     parts.push(
       `<defs><filter id="${uid}-shadow" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="${Math.round(padding * 0.25 + 8)}" stdDeviation="${Math.round(padding * 0.3 + 10)}" flood-color="#000" flood-opacity="0.42"/></filter></defs>`,
     );
   }
-  parts.push(`<g transform="translate(${padding} ${padding})">`);
+  parts.push(`<g transform="translate(${left} ${topEdge})">`);
   parts.push(
-    `<rect width="${winW}" height="${winH}" rx="${radius}" fill="${code.bg}"${look.shadow && padding > 0 ? ` filter="url(#${uid}-shadow)"` : ""}/>`,
+    `<rect width="${winW}" height="${winH}" rx="${radius}" fill="${code.bg}"${look.shadow && framed ? ` filter="url(#${uid}-shadow)"` : ""}/>`,
   );
   parts.push(
     `<rect x="0.5" y="0.5" width="${winW - 1}" height="${winH - 1}" rx="${Math.max(0, radius - 0.5)}" fill="none" stroke="${chrome}"/>`,
@@ -104,19 +140,58 @@ export function renderSnap(
 
   const top = bar + padY;
   parts.push(`<g font-family="${FONT_STACK}" font-size="${fontSize}" style="white-space:pre">`);
-  lines.forEach((line, i) => {
+  rows.forEach((row, i) => {
     const y = top + i * lineHeight + lineHeight * 0.72;
-    if (look.lineNumbers) {
+    if (look.lineNumbers && row.n !== null) {
       parts.push(
-        `<text x="${padX + gutter - 18}" y="${y}" text-anchor="end" fill="${withAlpha(code.fg, 0.35)}">${i + 1}</text>`,
+        `<text x="${padX + gutter - 18}" y="${y}" text-anchor="end" fill="${withAlpha(code.fg, 0.35)}">${row.n}</text>`,
       );
     }
-    if (line.length === 0) return;
-    const spans = line.map(span).join("");
+    if (row.tokens.length === 0) return;
+    const spans = row.tokens.map(span).join("");
     parts.push(`<text x="${padX + gutter}" y="${y}" xml:space="preserve">${spans}</text>`);
   });
   parts.push("</g></g></svg>");
-  return { svg: parts.join(""), width, height };
+  return { svg: parts.join(""), width, height, hidden };
+}
+
+interface Row {
+  tokens: ThemedToken[];
+  /** The source line number, on the first row of a wrapped line only. */
+  n: number | null;
+}
+
+/** Splits a line into rows no wider than `room`, at the last space when there is one. */
+export function wrap(
+  line: ThemedToken[],
+  room: number,
+  measure: (text: string) => number,
+): ThemedToken[][] {
+  const chars = line.flatMap((t) => [...t.content].map((ch) => ({ ch, t })));
+  if (chars.length === 0) return [[]];
+  const rows: (typeof chars)[] = [];
+  let row: typeof chars = [];
+  for (const c of chars) {
+    row.push(c);
+    const text = row.map((x) => x.ch).join("");
+    if (row.length > 1 && measure(text) > room) {
+      const indent = text.length - text.trimStart().length;
+      const space = text.lastIndexOf(" ", text.length - 2);
+      const cut = space > indent ? space + 1 : row.length - 1;
+      rows.push(row.slice(0, cut));
+      row = row.slice(cut);
+    }
+  }
+  rows.push(row);
+  return rows.map((r) => {
+    const out: ThemedToken[] = [];
+    for (const { ch, t } of r) {
+      const last = out.at(-1);
+      if (last && last.color === t.color && last.fontStyle === t.fontStyle) last.content += ch;
+      else out.push({ content: ch, color: t.color, fontStyle: t.fontStyle, offset: 0 });
+    }
+    return out;
+  });
 }
 
 function span(t: ThemedToken): string {

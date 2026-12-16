@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BACKGROUNDS } from "@/modules/snap/backgrounds";
 import { detectLang, highlight } from "@/modules/snap/highlight";
-import { renderSnap, type SnapLook } from "@/modules/snap/render";
+import { renderSnap, type SnapLook, wrap } from "@/modules/snap/render";
 
 const look: SnapLook = {
   background: "ridge",
@@ -11,6 +11,7 @@ const look: SnapLook = {
   lineNumbers: true,
   title: "a<b>.ts",
   shadow: true,
+  size: null,
 };
 const measure = (t: string) => t.length * 9;
 
@@ -57,5 +58,22 @@ describe("snap", () => {
       if (b.kind !== "none") expect(svg.length).toBeGreaterThan(20);
       expect(svg).not.toContain("NaN");
     }
+  });
+
+  it("wraps long lines at a space when it can", () => {
+    const rows = wrap([{ content: "alpha beta gamma", color: "#fff", offset: 0 }], 11 * 9, measure);
+    expect(rows.map((r) => r.map((t) => t.content).join(""))).toEqual(["alpha beta ", "gamma"]);
+  });
+
+  it("keeps a fixed size, wrapping and cutting what does not fit", async () => {
+    const long = Array.from(
+      { length: 80 },
+      (_, i) => `const value${i} = "${"x".repeat(i * 3)}";`,
+    ).join("\n");
+    const code = await highlight(long, "typescript", "nord");
+    const r = renderSnap(code, { ...look, size: { w: 1080, h: 1080 } }, measure);
+    expect([r.width, r.height]).toEqual([1080, 1080]);
+    expect(r.hidden).toBeGreaterThan(0);
+    expect(r.svg).toContain("linearGradient");
   });
 });

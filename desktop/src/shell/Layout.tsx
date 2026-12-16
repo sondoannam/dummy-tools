@@ -1,49 +1,82 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { Archive, PanelTop, Search, Settings, X } from "lucide-react";
+import {
+  Archive,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelTop,
+  Search,
+  Settings,
+  X,
+} from "lucide-react";
 import { useEffect } from "react";
 import { useRpc } from "@/lib/queries";
 import { inTauri } from "@/lib/rpc";
 import { moduleGroups } from "@/modules";
 import { Palette } from "./Palette";
+import { ResizeHandle, usePane } from "./panes";
 import { applyTheme, useUi } from "./store";
 import { Kbd } from "./ui";
 
 const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 export const modKey = mac ? "⌘" : "Ctrl";
 
-function NavLink({ to, title, icon: Icon }: { to: string; title: string; icon: typeof Search }) {
+function NavLink({
+  to,
+  title,
+  icon: Icon,
+  compact = false,
+}: {
+  to: string;
+  title: string;
+  icon: typeof Search;
+  compact?: boolean;
+}) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const active = to === "/" ? path === "/" : path === to || path.startsWith(`${to}/`);
   return (
     <Link
       to={to}
       aria-current={active ? "page" : undefined}
-      className={`flex h-8 items-center gap-2.5 rounded-md px-2.5 ${
+      aria-label={compact ? title : undefined}
+      title={compact ? title : undefined}
+      className={`flex h-8 items-center gap-2.5 rounded-md ${compact ? "justify-center px-0" : "px-2.5"} ${
         active
           ? "bg-pane font-semibold text-ink shadow-[0_0_0_1px_var(--line)]"
           : "text-ink-2 hover:bg-hover hover:text-ink"
       }`}
     >
       <Icon size={16} strokeWidth={active ? 2.25 : 1.75} aria-hidden />
-      {title}
+      {compact ? null : title}
     </Link>
   );
 }
 
-function CoreStatus() {
+function CoreStatus({ compact }: { compact: boolean }) {
   const hello = useRpc("app.hello", { client: "desktop" });
   if (!inTauri()) {
-    return <p className="px-2.5 text-[12px] text-ink-3">Browser preview with sample data</p>;
+    return compact ? null : (
+      <p className="px-2.5 text-[12px] text-ink-3">Browser preview with sample data</p>
+    );
   }
   const ok = !!hello.data;
   return (
-    <div className="flex items-center gap-2 px-2.5 text-[12px] text-ink-3" role="status">
+    <div
+      className={`flex items-center gap-2 text-[12px] text-ink-3 ${compact ? "justify-center" : "px-2.5"}`}
+      role="status"
+      title={compact ? (ok ? `Core ${hello.data.core}` : "Core not running") : undefined}
+    >
       <span
         aria-hidden
         className="size-1.5 rounded-full"
         style={{ background: ok ? "var(--good)" : hello.error ? "var(--seg-hot)" : "var(--ink-3)" }}
       />
-      {ok ? `Core ${hello.data.core}` : hello.error ? "Core not running" : "Starting the core…"}
+      {compact
+        ? null
+        : ok
+          ? `Core ${hello.data.core}`
+          : hello.error
+            ? "Core not running"
+            : "Starting the core…"}
     </div>
   );
 }
@@ -87,6 +120,9 @@ function Toasts() {
 export function Layout() {
   const theme = useUi((s) => s.theme);
   const setPaletteOpen = useUi((s) => s.setPaletteOpen);
+  const sidebar = usePane("sidebar", 216, 176, 320);
+  const compact = sidebar.collapsed;
+  const toggleSidebar = sidebar.toggle;
   useEffect(() => applyTheme(theme), [theme]);
 
   useEffect(() => {
@@ -98,46 +134,90 @@ export function Layout() {
         e.preventDefault();
         setPaletteOpen(true);
       }
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        toggleSidebar();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [setPaletteOpen]);
+  }, [setPaletteOpen, toggleSidebar]);
 
   return (
-    <div className="grid h-full grid-cols-[216px_minmax(0,1fr)] max-[720px]:grid-cols-[minmax(0,1fr)]">
-      <aside className="flex flex-col gap-4 overflow-y-auto border-r border-line bg-sidebar px-3 py-3 max-[720px]:hidden">
-        <div className="flex items-center gap-2 px-2.5 pt-1">
-          <span className="text-[17px] font-bold tracking-[-0.02em]">dummie</span>
+    <div className="flex h-full">
+      <aside
+        style={{ width: compact ? 56 : sidebar.size }}
+        className={`flex shrink-0 flex-col gap-4 overflow-y-auto border-r border-line bg-sidebar py-3 max-[720px]:hidden ${compact ? "px-2" : "px-3"}`}
+      >
+        <div className={`flex items-center gap-2 pt-1 ${compact ? "justify-center" : "pl-2.5"}`}>
+          {compact ? null : (
+            <span className="flex-1 text-[17px] font-bold tracking-[-0.02em]">dummie</span>
+          )}
+          <button
+            type="button"
+            onClick={sidebar.toggle}
+            aria-label={compact ? "Expand the sidebar" : "Collapse the sidebar"}
+            title={`${compact ? "Expand" : "Collapse"} the sidebar (${modKey} B)`}
+            className="rounded-md p-1 text-ink-3 hover:bg-hover hover:text-ink"
+          >
+            {compact ? (
+              <PanelLeftOpen size={16} aria-hidden />
+            ) : (
+              <PanelLeftClose size={16} aria-hidden />
+            )}
+          </button>
         </div>
         <button
           type="button"
           onClick={() => setPaletteOpen(true)}
-          className="flex h-8 items-center gap-2 rounded-md border border-line bg-pane px-2.5 text-ink-3 hover:border-line-strong hover:text-ink-2"
+          aria-label={compact ? "Search" : undefined}
+          title={compact ? `Search (${modKey} K)` : undefined}
+          className={`flex h-8 items-center gap-2 rounded-md border border-line bg-pane text-ink-3 hover:border-line-strong hover:text-ink-2 ${compact ? "justify-center" : "px-2.5"}`}
         >
           <Search size={15} aria-hidden />
-          <span className="flex-1 text-left">Search</span>
-          <Kbd>{modKey} K</Kbd>
+          {compact ? null : (
+            <>
+              <span className="flex-1 text-left">Search</span>
+              <Kbd>{modKey} K</Kbd>
+            </>
+          )}
         </button>
         <nav aria-label="Main" className="flex flex-1 flex-col gap-4">
           {moduleGroups.map((m) => (
-            <div key={m.title}>
-              <p className="mb-1 px-2.5 text-[12px] font-semibold text-ink-3">{m.title}</p>
+            <div
+              key={m.title}
+              className={compact ? "border-t border-line pt-3 first:border-t-0 first:pt-0" : ""}
+            >
+              {compact ? null : (
+                <p className="mb-1 px-2.5 text-[12px] font-semibold text-ink-3">{m.title}</p>
+              )}
               <div className="flex flex-col gap-0.5">
                 {m.nav.map((n) => (
-                  <NavLink key={n.path} to={n.path} title={n.title} icon={n.icon} />
+                  <NavLink
+                    key={n.path}
+                    to={n.path}
+                    title={n.title}
+                    icon={n.icon}
+                    compact={compact}
+                  />
                 ))}
               </div>
             </div>
           ))}
           <div className="mt-auto flex flex-col gap-0.5">
-            {inTauri() ? null : <NavLink to="/menu-bar" title="Menu bar" icon={PanelTop} />}
-            <NavLink to="/backups" title="Backups" icon={Archive} />
-            <NavLink to="/settings" title="Settings" icon={Settings} />
+            {inTauri() ? null : (
+              <NavLink to="/menu-bar" title="Menu bar" icon={PanelTop} compact={compact} />
+            )}
+            <NavLink to="/backups" title="Backups" icon={Archive} compact={compact} />
+            <NavLink to="/settings" title="Settings" icon={Settings} compact={compact} />
           </div>
         </nav>
-        <CoreStatus />
+        <CoreStatus compact={compact} />
       </aside>
-      <main className="overflow-y-auto bg-pane scrollbar-thin">
+      {compact ? null : (
+        <ResizeHandle pane={sidebar} label="Sidebar width" className="max-[720px]:hidden" />
+      )}
+      <main className="min-w-0 flex-1 overflow-y-auto bg-pane scrollbar-thin">
         <Outlet />
       </main>
       <Palette />

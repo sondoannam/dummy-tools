@@ -5,9 +5,22 @@ import type { SnapLook } from "./render";
 
 export interface Look extends SnapLook {
   theme: ThemeId;
+  /** How many pixels per 1x pixel the PNG gets. */
+  scale: number;
 }
 
-export interface Preset extends Omit<Look, "title" | "lineNumbers" | "fontSize"> {
+/** Picture sizes people post at most, in px at 1x. */
+export const SIZES = [
+  { id: "auto", title: "Fit the code", size: null },
+  { id: "1920x1080", title: "1920 × 1080 (16:9)", size: { w: 1920, h: 1080 } },
+  { id: "1280x720", title: "1280 × 720 (16:9)", size: { w: 1280, h: 720 } },
+  { id: "1080x1080", title: "1080 × 1080 (square)", size: { w: 1080, h: 1080 } },
+  { id: "1080x1350", title: "1080 × 1350 (4:5 post)", size: { w: 1080, h: 1350 } },
+  { id: "1200x630", title: "1200 × 630 (link card)", size: { w: 1200, h: 630 } },
+] as const;
+
+export interface Preset
+  extends Omit<Look, "title" | "lineNumbers" | "fontSize" | "size" | "scale"> {
   id: string;
   title: string;
 }
@@ -96,6 +109,8 @@ const START: Look = {
   fontSize: 15,
   lineNumbers: false,
   title: "",
+  size: null,
+  scale: 2,
 };
 
 /** What another screen hands over, like strucview's tree. Read once, then cleared. */
@@ -167,7 +182,14 @@ export const useSnap = create<SnapState>()(
     {
       name: "dummie.snap",
       storage: createJSONStorage(() => localStorage),
+      version: 1,
       partialize: (s) => ({ look: s.look, saved: s.saved }),
+      // Looks saved by an older build lack newer fields; fill them from the defaults.
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<Pick<SnapState, "look" | "saved">>;
+        return { ...current, saved: p.saved ?? [], look: { ...START, ...p.look } };
+      },
+      migrate: (persisted) => persisted as SnapState,
     },
   ),
 );
