@@ -89,6 +89,11 @@ export function storePaths(root = storeHome()) {
     settingsBase: path.join(home, "settings.base.json"),
     mcp: path.join(home, "mcp.json"),
     plugins: path.join(home, "plugins.json"),
+    /**
+     * Copies of the plugins that came with the captured profile's Claude account, laid
+     * out as a local marketplace so other profiles can install them.
+     */
+    accountPlugins: path.join(home, "account-plugins"),
     /** When the store was last captured, and from which profile. */
     captured: path.join(home, "captured.json"),
     profiles: path.join(home, "profiles.json"),

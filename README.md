@@ -254,8 +254,11 @@ How each part is shared:
   project trust and everything else in that file are left alone. `mcp.json` in the store can hold
   API keys from your servers' settings, so it is written readable by you only.
 - **Plugins** you installed from marketplaces are reinstalled with `claude plugin marketplace add`
-  and `claude plugin install`. Plugins synced from your claude.ai account (`@synced`) are not
-  copied, since they belong to the account.
+  and `claude plugin install`. Plugins that come with your claude.ai account (`@synced`) are
+  copied into the store as a local marketplace, `dummie-account`, and installed from there in
+  profiles whose account lacks them (decision 0008). Capture again to pick up their updates.
+  Plugins that are turned off or installed for one project only are left out, and Setup in the
+  app says why.
 
 A profile can leave parts of the store out: `dummie claude share alt --skip skills/review mcp/db`
 keeps that skill and that MCP server as `alt`'s own, and `--include` shares them again. Items are

@@ -132,6 +132,8 @@ export interface SetupMatrixView {
   items: SetupItemView[];
   /** When the store was last captured, and from which profile. */
   captured: { at: string; from: string } | null;
+  /** Plugins of the captured profile that capture left out, and why. */
+  skippedPlugins: { id: string; reason: string }[];
 }
 
 /** A label the user gave a profile, and the account it is signed in to (decision 0007). */

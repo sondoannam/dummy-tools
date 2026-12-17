@@ -1,7 +1,13 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { deepEqual, isLinkTo, isPlainObject, lstatSafe, readJson, sameFileContent } from "./fsutil";
-import { type Context, desiredSettings } from "./ops";
+import {
+  ACCOUNT_MARKETPLACE,
+  accountPluginNames,
+  type Context,
+  desiredSettings,
+  type PluginsFile,
+} from "./ops";
 import { categoryOf, isShared, setupEntries } from "./share";
 import { claudeJsonPath, loadProfiles, type Profile, storePaths } from "./store";
 
@@ -20,6 +26,8 @@ export interface SetupRow {
 export interface SetupMatrix {
   items: SetupRow[];
   captured: { at: string; from: string } | null;
+  /** Plugins of the captured profile that capture left out, and why. */
+  skippedPlugins: { id: string; reason: string }[];
 }
 
 type Json = Record<string, unknown>;
@@ -76,9 +84,17 @@ export function setupMatrix(ctx: Context): SetupMatrix {
       return deepEqual(have[server], storeMcp?.[server]) ? "shared" : "differs";
     }
     // plugins
+    const plugin = id.slice(8);
+    const at = plugin.lastIndexOf("@");
+    if (
+      plugin.slice(at + 1) === ACCOUNT_MARKETPLACE &&
+      accountPluginNames(p.dir).has(plugin.slice(0, at))
+    ) {
+      return "shared"; // its own account brings the same plugin
+    }
     const settings = readJson<Json>(path.join(p.dir, "settings.json"));
     const enabled = settings?.enabledPlugins as Json | undefined;
-    return isPlainObject(enabled) && enabled[id.slice(8)] ? "shared" : "missing";
+    return isPlainObject(enabled) && enabled[plugin] ? "shared" : "missing";
   };
 
   const items = entries.map((e) => ({
@@ -86,8 +102,10 @@ export function setupMatrix(ctx: Context): SetupMatrix {
     cells: Object.fromEntries(profiles.map(([name, p]) => [name, state(name, p, e.id)])),
   }));
   const captured = readJson<{ at?: unknown; from?: unknown }>(store.captured);
+  const stored = readJson<PluginsFile>(store.plugins);
   return {
     items,
+    skippedPlugins: Array.isArray(stored?.skipped) ? stored.skipped : [],
     captured:
       typeof captured?.at === "string" && typeof captured.from === "string"
         ? { at: captured.at, from: captured.from }

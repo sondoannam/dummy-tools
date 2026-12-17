@@ -127,7 +127,12 @@ export function setupEntries(home: string): SetupEntry[] {
       id: `plugins/${id}`,
       group: "Plugins",
       name: at > 0 ? id.slice(0, at) : id,
-      note: at > 0 ? `from ${id.slice(at + 1)}` : undefined,
+      note:
+        at < 0
+          ? undefined
+          : id.slice(at + 1) === "dummie-account"
+            ? "from the Claude account"
+            : `from ${id.slice(at + 1)}`,
     });
   }
   return out;

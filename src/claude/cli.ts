@@ -59,6 +59,9 @@ export interface PluginInfo {
   id: string;
   scope: string;
   enabled: boolean;
+  version?: string;
+  /** Where the plugin's files are; given for plugins that come with the account. */
+  installPath?: string;
 }
 
 /** The parts of the `claude` CLI that profile sync uses. Tests pass a fake. */

@@ -16,6 +16,7 @@ import {
   restoreBackup,
   status,
 } from "../src/claude/ops";
+import { setupMatrix } from "../src/claude/setup";
 import {
   getProfile,
   loadProfiles,
@@ -167,6 +168,15 @@ describe("capture", () => {
     expect(readJson(storeFile("plugins.json"))).toEqual({
       marketplaces: { mkt: "o/mkt" },
       plugins: ["tool@mkt"],
+      skipped: [
+        { id: "acct@synced", reason: "its files are not on this computer yet" },
+        { id: "off@mkt", reason: "turned off in this profile" },
+        { id: "proj@mkt", reason: "installed for one project only (project scope)" },
+        {
+          id: "shared@team",
+          reason: "its marketplace team has no source to add elsewhere",
+        },
+      ],
     });
   });
 
@@ -379,6 +389,79 @@ describe("edge cases", () => {
     const res = apply(ctx, ["alt"], { plugins: false });
     expect(res.failed).toEqual([]);
     expect(fs.readFileSync(path.join(alt.dir, "skills", "notes.md"), "utf8")).toBe("loose file");
+  });
+
+  it("copies the Claude account's plugins and shares them where the account lacks them", () => {
+    // The account's plugins live in the profile's folder, one per id, with or without a manifest
+    const synced = path.join(home, ".claude", "plugins", "synced", "org_user");
+    write(
+      path.join(synced, "a1b2", ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "design", description: "Design reviews" }),
+    );
+    write(path.join(synced, "a1b2", "skills", "critique", "SKILL.md"), "# critique");
+    write(path.join(synced, "web-guide", "skills", "web", "SKILL.md"), "# web");
+    fake.state.default.plugins = [
+      { id: "tool@mkt", scope: "user", enabled: true },
+      {
+        id: "design@synced",
+        scope: "synced",
+        enabled: true,
+        version: "1.2.0",
+        installPath: path.join(synced, "a1b2"),
+      },
+      {
+        id: "web-guide@synced",
+        scope: "synced",
+        enabled: true,
+        version: "unknown",
+        installPath: path.join(synced, "web-guide"),
+      },
+      { id: "quiet@synced", scope: "synced", enabled: false },
+    ];
+
+    capture(ctx);
+    const stored = readJson(storeFile("plugins.json"));
+    expect(stored.plugins).toEqual([
+      "design@dummie-account",
+      "tool@mkt",
+      "web-guide@dummie-account",
+    ]);
+    expect(stored.marketplaces["dummie-account"]).toBe(storeFile("account-plugins"));
+    expect(stored.skipped).toEqual([{ id: "quiet@synced", reason: "turned off in this profile" }]);
+    const market = readJson(storeFile("account-plugins", ".claude-plugin", "marketplace.json"));
+    expect(market.name).toBe("dummie-account");
+    expect(market.plugins).toEqual([
+      {
+        name: "design",
+        source: "./plugins/design",
+        description: "Design reviews",
+        version: "1.2.0",
+      },
+      { name: "web-guide", source: "./plugins/web-guide", strict: false },
+    ]);
+    expect(
+      fs.existsSync(
+        storeFile("account-plugins", "plugins", "design", "skills", "critique", "SKILL.md"),
+      ),
+    ).toBe(true);
+
+    // The profile they came from already has them, so the matrix says shared and apply adds nothing
+    const matrix = setupMatrix(ctx);
+    const row = matrix.items.find((i) => i.id === "plugins/design@dummie-account");
+    expect(row?.note).toBe("from the Claude account");
+    expect(row?.cells.main).toBe("shared");
+    expect(apply(ctx, ["main"], { dryRun: true }).applied.map((a) => a.summary)).not.toContain(
+      "install plugin design@dummie-account",
+    );
+
+    // Another account gets the local marketplace and both copies
+    const alt = addProfile(ctx, "alt");
+    fs.mkdirSync(alt.dir, { recursive: true });
+    const res = apply(ctx, ["alt"]);
+    expect(res.failed).toEqual([]);
+    expect(fake.calls).toContain(`add ${storeFile("account-plugins")} ${alt.dir}`);
+    expect(fake.calls).toContain(`install design@dummie-account ${alt.dir}`);
+    expect(fake.calls).toContain(`install web-guide@dummie-account ${alt.dir}`);
   });
 
   it("installs at user scope even when a project-scope copy exists", () => {
