@@ -95,6 +95,18 @@ async fn save_picture(
     picture::save(app, name, base64).await
 }
 
+/// Snap's "Paste your clipboard": the clipboard's text, empty when there is none.
+#[tauri::command]
+fn clipboard_text(app: AppHandle) -> String {
+    picture::clipboard_text(&app)
+}
+
+/// Snap's "Copy image": a PNG onto the clipboard.
+#[tauri::command]
+async fn copy_picture(app: AppHandle, base64: String) -> Result<(), String> {
+    picture::copy_png(&app, &base64)
+}
+
 #[tauri::command]
 fn terminals(path: State<'_, SearchPath>) -> Vec<terminal::TerminalChoice> {
     terminal::available(&path.0)
@@ -293,6 +305,17 @@ fn smoke(app: AppHandle, core: Arc<Core>, ptys: Arc<Ptys>, path: String) {
         let updates = update::configured(app.config().plugins.0.get("updater"));
         println!("updates: {}", if updates { "on" } else { "off" });
         let pty_ok = smoke_pty(&ptys, &path).await;
+        // Snap's wallpaper read, on a real desktop of each OS. A runner may have none.
+        match tauri::async_runtime::spawn_blocking(picture::wallpaper).await {
+            Ok(Ok(w)) => println!(
+                "wallpaper: {} {} {}",
+                w.mime,
+                w.base64.len() / 4 * 3,
+                w.name
+            ),
+            Ok(Err(e)) => println!("wallpaper: none ({e})"),
+            Err(e) => println!("wallpaper: none ({e})"),
+        }
         println!("pty: {}", if pty_ok { "ok" } else { "no output" });
         let cwd = std::env::current_dir().unwrap_or_default();
         let calls = [
@@ -412,6 +435,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_positioner::init())
         .manage(Arc::clone(&core))
@@ -476,7 +500,9 @@ pub fn run() {
             update_check,
             update_install,
             desktop_wallpaper,
-            save_picture
+            save_picture,
+            clipboard_text,
+            copy_picture
         ])
         .build(context)
         .expect("error while building the dummie app");

@@ -18,7 +18,14 @@ import { ResizeHandle, usePane } from "@/shell/panes";
 import { useUi } from "@/shell/store";
 import { Button, PageHeader } from "@/shell/ui";
 import { BACKGROUNDS, thumbnail } from "./backgrounds";
-import { copyPng, embeddedFontCss, monoMeasurer, savePicture, toPng } from "./export";
+import {
+  clipboardText,
+  copyPng,
+  embeddedFontCss,
+  monoMeasurer,
+  savePicture,
+  toPng,
+} from "./export";
 import {
   type CodeLang,
   detectLang,
@@ -99,9 +106,8 @@ export function Snap() {
     }
   }, [takeHandoff, setLook]);
 
-  // The button lights up when there may be something new to paste. The app will ask the
-  // system whether the clipboard holds text without reading it; the preview assumes it does
-  // whenever you come back to the window or copy something.
+  // The button lights up when there may be something new to paste: whenever you come back to
+  // the window or copy something. Nothing is read until the button is pressed.
   useEffect(() => {
     const lit = () => setClipboardReady(true);
     window.addEventListener("focus", lit);
@@ -139,7 +145,7 @@ export function Snap() {
 
   const pasteClipboard = async () => {
     try {
-      const text = await navigator.clipboard.readText();
+      const text = await clipboardText();
       if (text.trim()) {
         take(text);
         return;

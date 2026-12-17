@@ -1,5 +1,8 @@
-//! Pictures for Snap: read the desktop wallpaper, and save a finished picture where the
-//! person picks in the system's Save dialog.
+//! Pictures for Snap: read the desktop wallpaper, read text from the clipboard and put a
+//! finished picture on it, and save a picture where the person picks in the Save dialog.
+//!
+//! The clipboard goes through the shell because the webviews differ: WKWebView on macOS
+//! may show its own Paste button or refuse a read that a click asked for.
 //!
 //! The page never names a path. It gets the wallpaper's bytes, and it hands over the
 //! picture's bytes for a file the person chose in the dialog.
@@ -10,6 +13,7 @@ use std::process::Command;
 use base64::Engine;
 use serde::Serialize;
 use tauri::AppHandle;
+use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_dialog::DialogExt;
 
 /// Wallpapers bigger than this are refused, so a huge file cannot freeze the page.
@@ -74,6 +78,23 @@ pub async fn save(app: AppHandle, name: String, base64: String) -> Result<Option
         .map_err(|_| "That place cannot be saved to.".to_string())?;
     std::fs::write(&path, bytes).map_err(|e| format!("The picture could not be saved: {e}"))?;
     Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+/// The clipboard's text, or an empty string when it holds none.
+pub fn clipboard_text(app: &AppHandle) -> String {
+    app.clipboard().read_text().unwrap_or_default()
+}
+
+/// Put a PNG on the clipboard as a picture.
+pub fn copy_png(app: &AppHandle, base64: &str) -> Result<(), String> {
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(base64)
+        .map_err(|_| "The picture could not be read.".to_string())?;
+    let image = tauri::image::Image::from_bytes(&bytes)
+        .map_err(|_| "The picture could not be read.".to_string())?;
+    app.clipboard()
+        .write_image(&image)
+        .map_err(|e| format!("The picture could not be copied: {e}"))
 }
 
 fn wallpaper_path() -> Result<PathBuf, String> {

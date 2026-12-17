@@ -116,5 +116,7 @@ jobs:
           fi
           grep -q '^app.hello: {' smoke.txt
           grep -q '^strucview.tree: {' smoke.txt
+          # Snap's wallpaper read ran; a runner may have no wallpaper, so only say what it found.
+          grep '^wallpaper: ' smoke.txt
           # Only release builds carry the updater's settings.
           grep -q '^updates: off' smoke.txt

@@ -90,6 +90,15 @@ function toBase64(blob: Blob): Promise<string> {
   });
 }
 
+/** The clipboard's text: from the shell in the app, from the browser otherwise. */
+export async function clipboardText(): Promise<string> {
+  if (inTauri()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<string>("clipboard_text");
+  }
+  return navigator.clipboard.readText();
+}
+
 export function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -101,9 +110,17 @@ export function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Puts the picture on the clipboard. The PNG is passed as a promise so Safari keeps the click. */
+/**
+ * Puts the picture on the clipboard. The app hands it to the shell, since WKWebView may refuse;
+ * the browser gets the PNG as a promise so Safari keeps the click.
+ */
 export async function copyPng(png: Promise<Blob>): Promise<boolean> {
   try {
+    if (inTauri()) {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("copy_picture", { base64: await toBase64(await png) });
+      return true;
+    }
     await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
     return true;
   } catch {
