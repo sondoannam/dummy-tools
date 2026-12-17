@@ -2,6 +2,7 @@ import * as Menu from "@radix-ui/react-dropdown-menu";
 import { FolderOpen, Plus, SquareTerminal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cableFor } from "@/lib/cables";
+import { rememberFolder } from "@/lib/folders";
 import { chooseFolder } from "@/lib/os";
 import { useProfiles, useRpc } from "@/lib/queries";
 import { inTauri } from "@/lib/rpc";
@@ -42,6 +43,7 @@ export function Terminals() {
   const open = (name: string) => {
     const p = profiles.find((x) => x.name === name);
     if (!p) return;
+    if (folder) rememberFolder(folder);
     add({
       profile: p.name,
       configDir: p.dir,
