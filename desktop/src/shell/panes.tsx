@@ -80,6 +80,8 @@ export function ResizeHandle({
     start.current = { at: axis === "x" ? e.clientX : e.clientY, size: pane.size };
     document.body.style.cursor = axis === "x" ? "col-resize" : "row-resize";
     document.body.style.userSelect = "none";
+    // Panes ease to a new width, except while someone drags them.
+    document.body.dataset.resizing = "";
   };
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     if (!start.current) return;
@@ -90,6 +92,7 @@ export function ResizeHandle({
     start.current = null;
     document.body.style.cursor = "";
     document.body.style.userSelect = "";
+    delete document.body.dataset.resizing;
   };
 
   const step = (e: React.KeyboardEvent) => {

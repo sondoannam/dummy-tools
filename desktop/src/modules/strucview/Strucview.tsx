@@ -4,7 +4,7 @@ import { type FormEvent, useState } from "react";
 import { chooseFolder, copyText } from "@/lib/os";
 import { useRpc } from "@/lib/queries";
 import { inTauri } from "@/lib/rpc";
-import { Button, Failure, PageHeader } from "@/shell/ui";
+import { Button, Failure, PageHeader, useBusy } from "@/shell/ui";
 import { useSnap } from "../snap/store";
 
 const LEVELS = [1, 2, 3, 4, 5, "all"] as const;
@@ -23,6 +23,7 @@ export function Strucview() {
   const [skip, setSkip] = useState<string[]>(["coverage"]);
   const [draft, setDraft] = useState("");
   const [copied, setCopied] = useState(false);
+  const work = useBusy();
   const navigate = useNavigate();
   const handOff = useSnap((s) => s.handOff);
 
@@ -65,10 +66,13 @@ export function Strucview() {
               {inTauri() ? (
                 <Button
                   aria-label="Choose a folder"
-                  onClick={async () => {
-                    const picked = await chooseFolder();
-                    if (picked) setDir(picked);
-                  }}
+                  busy={work.busy("folder")}
+                  onClick={() =>
+                    work.run("folder", async () => {
+                      const picked = await chooseFolder();
+                      if (picked) setDir(picked);
+                    })
+                  }
                 >
                   <FolderOpen size={15} />
                 </Button>
@@ -190,12 +194,15 @@ export function Strucview() {
               <Button
                 variant="primary"
                 disabled={!tree.data}
-                onClick={async () => {
-                  if (tree.data && (await copyText(tree.data.output))) {
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 1600);
-                  }
-                }}
+                busy={work.busy("copy")}
+                onClick={() =>
+                  work.run("copy", async () => {
+                    if (tree.data && (await copyText(tree.data.output))) {
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 1600);
+                    }
+                  })
+                }
               >
                 {copied ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}
                 {copied ? "Copied" : "Copy"}

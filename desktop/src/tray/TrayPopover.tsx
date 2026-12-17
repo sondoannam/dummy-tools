@@ -1,4 +1,4 @@
-import { Check, Copy, SquareTerminal } from "lucide-react";
+import { Check, Copy, LoaderCircle, SquareTerminal } from "lucide-react";
 import { useState } from "react";
 import { cableFor } from "@/lib/cables";
 import { ago, clock } from "@/lib/format";
@@ -120,14 +120,18 @@ export function TrayPopover({ onOpenApp }: { onOpenApp?: () => void }) {
 /** Copies the line that points a shell at this profile (`dummie claude env`). */
 function CopyShellLine({ name }: { name: string }) {
   const [done, setDone] = useState(false);
+  const [busy, setBusy] = useState(false);
   const label = done ? "Copied" : `Copy the shell line for ${name}`;
   return (
     <button
       type="button"
       title={label}
       aria-label={label}
-      className="grid size-6 place-items-center rounded text-ink-3 hover:bg-raised hover:text-ink"
+      aria-busy={busy || undefined}
+      disabled={busy}
+      className="grid size-6 place-items-center rounded text-ink-3 hover:bg-raised hover:text-ink active:scale-90 disabled:cursor-wait"
       onClick={async () => {
+        setBusy(true);
         try {
           const { command } = await rpc("claude.env", { profile: name });
           if (await copyText(command)) {
@@ -136,10 +140,18 @@ function CopyShellLine({ name }: { name: string }) {
           }
         } catch {
           // The profile went away meanwhile; the list refreshes on its own.
+        } finally {
+          setBusy(false);
         }
       }}
     >
-      {done ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+      {busy ? (
+        <LoaderCircle size={14} className="animate-spin" aria-hidden />
+      ) : done ? (
+        <Check size={14} aria-hidden />
+      ) : (
+        <Copy size={14} aria-hidden />
+      )}
     </button>
   );
 }

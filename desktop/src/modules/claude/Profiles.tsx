@@ -67,7 +67,7 @@ function AddForm({ onDone }: { onDone: () => void }) {
       </label>
       {add.error ? <p className="text-hot">{add.error.message}</p> : null}
       <div className="flex gap-2">
-        <Button type="submit" variant="primary" disabled={!name.trim() || add.isPending}>
+        <Button type="submit" variant="primary" disabled={!name.trim()} busy={add.isPending}>
           {add.isPending ? "Adding…" : "Add profile"}
         </Button>
         <Button variant="quiet" onClick={onDone}>
@@ -101,7 +101,7 @@ function LabelForm({ profile, onDone }: { profile: ProfileRow; onDone: () => voi
         placeholder="Work, Personal…"
         className="h-8 w-48 rounded-md border border-line-strong bg-pane px-2 outline-none focus:outline-2 focus:outline-focus"
       />
-      <Button size="sm" type="submit" disabled={save.isPending}>
+      <Button size="sm" type="submit" busy={save.isPending}>
         Save
       </Button>
       <Button size="sm" variant="quiet" onClick={onDone}>
@@ -118,8 +118,8 @@ function RemoveDialog({ profile, onClose }: { profile: ProfileRow | null; onClos
   return (
     <Dialog.Root open={!!profile} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/25" />
-        <Dialog.Content className="fixed top-1/2 left-1/2 z-50 w-[min(440px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-line-strong bg-pane p-5 shadow-[0_20px_50px_rgba(0,0,0,0.25)]">
+        <Dialog.Overlay className="anim-overlay fixed inset-0 z-40 bg-black/25" />
+        <Dialog.Content className="anim-pop fixed top-1/2 left-1/2 z-50 w-[min(440px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-line-strong bg-pane p-5 shadow-[0_20px_50px_rgba(0,0,0,0.25)]">
           <Dialog.Title className="text-[16px] font-bold">
             Remove {profile?.name} from dummie?
           </Dialog.Title>
@@ -133,6 +133,7 @@ function RemoveDialog({ profile, onClose }: { profile: ProfileRow | null; onClos
             </Dialog.Close>
             <Button
               variant="danger"
+              busy={remove.isPending}
               onClick={() =>
                 profile &&
                 remove.mutate(

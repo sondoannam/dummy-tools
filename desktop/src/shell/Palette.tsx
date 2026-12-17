@@ -27,8 +27,8 @@ export function Palette() {
       open={open}
       onOpenChange={setOpen}
       label="Search screens and actions"
-      overlayClassName="fixed inset-0 z-40 bg-black/25"
-      contentClassName="fixed top-[14vh] left-1/2 z-50 w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-xl border border-line-strong bg-pane shadow-[0_20px_50px_rgba(0,0,0,0.25)]"
+      overlayClassName="anim-overlay fixed inset-0 z-40 bg-black/25"
+      contentClassName="anim-pop fixed top-[14vh] left-1/2 z-50 w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-xl border border-line-strong bg-pane shadow-[0_20px_50px_rgba(0,0,0,0.25)]"
     >
       <Command.Input
         placeholder="Go to a screen or run an action"

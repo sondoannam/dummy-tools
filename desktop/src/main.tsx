@@ -6,6 +6,7 @@ import "@xterm/xterm/css/xterm.css";
 import "./styles.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
+import { MotionConfig } from "motion/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { followChanges } from "./lib/live";
@@ -47,10 +48,12 @@ const el = document.getElementById("root");
 if (el) {
   createRoot(el).render(
     <StrictMode>
-      <QueryClientProvider client={client}>
-        {inTauri() ? <Background /> : null}
-        <RouterProvider router={router} />
-      </QueryClientProvider>
+      <MotionConfig reducedMotion="user">
+        <QueryClientProvider client={client}>
+          {inTauri() ? <Background /> : null}
+          <RouterProvider router={router} />
+        </QueryClientProvider>
+      </MotionConfig>
     </StrictMode>,
   );
 }

@@ -51,7 +51,7 @@ function Tracking({ name, on }: { name: string; on: boolean }) {
       <Button
         size="sm"
         variant={on ? "quiet" : "primary"}
-        disabled={track.isPending}
+        busy={track.isPending}
         onClick={() => track.mutate({ profile: name, on: !on })}
       >
         {on ? "Stop recording" : "Record usage"}

@@ -47,6 +47,26 @@ describe("screens against the fixtures", () => {
     expect(await screen.findByRole("button", { name: "Everything is in step" })).toBeTruthy();
   });
 
+  it("setup explains its three steps and folds the guide away", async () => {
+    localStorage.removeItem("dummie.setupHelp");
+    show("/setup");
+    const guide = await screen.findByRole("button", { name: "How Setup works" });
+    expect(guide.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("1. Capture")).toBeTruthy();
+    expect(screen.getByText(/Apply leaves it alone/)).toBeTruthy();
+    fireEvent.click(guide);
+    expect(guide.getAttribute("aria-expanded")).toBe("false");
+    expect(localStorage.getItem("dummie.setupHelp")).toBe("closed");
+  });
+
+  it("the sidebar links carry their icons", async () => {
+    show("/");
+    const nav = await screen.findByRole("link", { name: /Setup/ });
+    expect(nav.querySelector("svg")).toBeTruthy();
+    fireEvent.mouseEnter(nav);
+    fireEvent.mouseLeave(nav);
+  });
+
   it("conversations filter by profile and search", async () => {
     show("/conversations");
     const list = await screen.findByRole("list", { name: "Conversations" });

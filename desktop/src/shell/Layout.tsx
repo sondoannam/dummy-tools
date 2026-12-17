@@ -8,10 +8,12 @@ import {
   Settings,
   X,
 } from "lucide-react";
-import { useEffect } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useEffect, useRef } from "react";
 import { useRpc } from "@/lib/queries";
 import { inTauri } from "@/lib/rpc";
 import { moduleGroups } from "@/modules";
+import { type IconHandle, NavIcon } from "./icons";
 import { Palette } from "./Palette";
 import { ResizeHandle, usePane } from "./panes";
 import { applyTheme, useUi } from "./store";
@@ -48,9 +50,17 @@ function NavLink({
 }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const active = to === "/" ? path === "/" : path === to || path.startsWith(`${to}/`);
+  const icon = useRef<IconHandle>(null);
+  const still = useReducedMotion();
+  const start = () => (still ? undefined : icon.current?.startAnimation());
+  const stop = () => icon.current?.stopAnimation();
   return (
     <Link
       to={to}
+      onMouseEnter={start}
+      onMouseLeave={stop}
+      onFocus={start}
+      onBlur={stop}
       aria-current={active ? "page" : undefined}
       aria-label={compact ? title : undefined}
       title={compact ? title : undefined}
@@ -60,7 +70,7 @@ function NavLink({
           : "text-ink-2 hover:bg-hover hover:text-ink"
       }`}
     >
-      <Icon size={16} strokeWidth={active ? 2.25 : 1.75} aria-hidden />
+      <NavIcon ref={icon} icon={Icon} size={16} strokeWidth={active ? 2.25 : 1.75} />
       {compact ? null : title}
     </Link>
   );
@@ -105,30 +115,54 @@ function Toasts() {
       aria-label="Messages"
       className="pointer-events-none fixed right-4 bottom-4 z-50 flex w-[min(420px,calc(100vw-2rem))] flex-col gap-2"
     >
-      {toasts.map((t) => (
-        <div
-          key={t.id}
-          className="pointer-events-auto flex items-start gap-3 rounded-lg border border-line-strong bg-pane p-3 shadow-[0_8px_24px_rgba(0,0,0,0.14)]"
-        >
-          <div className="flex-1">
-            <p>{t.text}</p>
-            {t.code ? (
-              <code className="mt-1.5 block rounded bg-raised px-2 py-1 font-mono text-[12px] break-all text-ink-2">
-                {t.code}
-              </code>
-            ) : null}
-          </div>
-          <button
-            type="button"
-            onClick={() => dismiss(t.id)}
-            className="rounded p-0.5 text-ink-3 hover:bg-hover hover:text-ink"
-            aria-label="Dismiss"
+      <AnimatePresence initial={false}>
+        {toasts.map((t) => (
+          <motion.div
+            key={t.id}
+            layout
+            initial={{ opacity: 0, y: 12, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, x: 24, transition: { duration: 0.15 } }}
+            transition={{ type: "spring", stiffness: 420, damping: 32 }}
+            className="pointer-events-auto flex items-start gap-3 rounded-lg border border-line-strong bg-pane p-3 shadow-[0_8px_24px_rgba(0,0,0,0.14)]"
           >
-            <X size={14} />
-          </button>
-        </div>
-      ))}
+            <div className="flex-1">
+              <p>{t.text}</p>
+              {t.code ? (
+                <code className="mt-1.5 block rounded bg-raised px-2 py-1 font-mono text-[12px] break-all text-ink-2">
+                  {t.code}
+                </code>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              onClick={() => dismiss(t.id)}
+              className="rounded p-0.5 text-ink-3 hover:bg-hover hover:text-ink"
+              aria-label="Dismiss"
+            >
+              <X size={14} />
+            </button>
+          </motion.div>
+        ))}
+      </AnimatePresence>
     </section>
+  );
+}
+
+/** Each screen fades in when you move to it. */
+function RouteFade({ children }: { children: React.ReactNode }) {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  return (
+    <motion.div
+      key={path}
+      // Opacity only: a transform here would change where fixed elements inside a screen sit.
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.16, ease: "easeOut" }}
+      className="min-h-full"
+    >
+      {children}
+    </motion.div>
   );
 }
 
@@ -163,7 +197,7 @@ export function Layout() {
       <aside
         // The window buttons need 76px when the sidebar is narrow.
         style={{ width: compact ? (overlayTitleBar ? 76 : 56) : sidebar.size }}
-        className={`flex shrink-0 flex-col gap-4 overflow-y-auto border-r border-line bg-sidebar pb-3 max-[720px]:hidden ${overlayTitleBar ? "pt-0" : "pt-3"} ${compact ? "px-2" : "px-3"}`}
+        className={`pane-anim flex shrink-0 flex-col gap-4 overflow-y-auto border-r border-line bg-sidebar pb-3 max-[720px]:hidden ${overlayTitleBar ? "pt-0" : "pt-3"} ${compact ? "px-2" : "px-3"}`}
       >
         {overlayTitleBar ? (
           <div className="-mb-4">
@@ -244,7 +278,9 @@ export function Layout() {
       <main className="flex min-w-0 flex-1 flex-col bg-pane">
         <TitleBarStrip />
         <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
-          <Outlet />
+          <RouteFade>
+            <Outlet />
+          </RouteFade>
         </div>
       </main>
       <Palette />

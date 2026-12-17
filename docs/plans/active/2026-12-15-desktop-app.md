@@ -517,13 +517,20 @@ before the large claude module depends on them.
       app's native parts (title bars, popover, the icon's menu) follow the theme's
       light or dark through `setTheme` in `@tauri-apps/api/app`; a four-step welcome
       tour on first start (features, theme, recording the default profile's usage,
-      checked by default), shown again from Settings. Round 2: motion for
-      collapsibles, dialogs and buttons with animated sidebar icons, a clearer Setup
-      screen and a busy state on every action. Round 3: macOS vibrancy and Liquid
-      Glass behind a setting.
+      checked by default), shown again from Settings (PR #36, merged). Round 2:
+      `motion` for collapsibles, toasts and the screen fade, CSS keyframes on Radix
+      `data-state` for dialogs and the palette, the sidebar easing when it folds (not
+      while dragged); sidebar icons that move on hover, adapted from lucide-animated
+      (MIT) or a small wiggle; all of it off under Reduce Motion. Setup gets a folding
+      "How Setup works" guide and a key that says what Apply does to each state.
+      Buttons show a spinner while their action runs: a `busy` prop, or on their own
+      when the handler returns a promise, and a second press is ignored. Round 3:
+      macOS vibrancy and Liquid Glass behind a setting.
 
 ## Decisions
 
+- 2026-12-17: Owner asked not to wait for the long app builds on each PR; PRs merge
+  once tests and the commit check pass, and the release builds catch build errors.
 - 2026-12-15: Tauri chosen by the owner; Electron and a Rust rewrite rejected (0006).
 - 2026-12-15: Long-lived `dummie rpc` instead of one process per action: progress,
   change events and usage updates need a channel, and a 50 MB binary should start

@@ -16,7 +16,7 @@ import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } fro
 import { inTauri } from "@/lib/rpc";
 import { ResizeHandle, usePane } from "@/shell/panes";
 import { useUi } from "@/shell/store";
-import { Button, PageHeader } from "@/shell/ui";
+import { Button, PageHeader, useBusy } from "@/shell/ui";
 import { BACKGROUNDS, thumbnail } from "./backgrounds";
 import {
   clipboardText,
@@ -250,6 +250,7 @@ export function Snap() {
     return toPng(r.svg, r.width, r.height, look.scale);
   };
 
+  const work = useBusy();
   const copyImage = async () => {
     if (await copyPng(pngOf())) {
       setCopied(true);
@@ -302,15 +303,28 @@ export function Snap() {
         detail="Turn code into a picture for a chat, a post or a slide."
         actions={
           <>
-            <Button disabled={!code} onClick={saveSvg}>
+            <Button
+              disabled={!code || (work.running !== null && !work.busy("svg"))}
+              busy={work.busy("svg")}
+              onClick={() => work.run("svg", saveSvg)}
+            >
               <FileCode2 size={15} aria-hidden />
               SVG
             </Button>
-            <Button disabled={!code} onClick={savePng}>
+            <Button
+              disabled={!code || (work.running !== null && !work.busy("png"))}
+              busy={work.busy("png")}
+              onClick={() => work.run("png", savePng)}
+            >
               <Download size={15} aria-hidden />
               PNG
             </Button>
-            <Button variant="primary" disabled={!code} onClick={copyImage}>
+            <Button
+              variant="primary"
+              disabled={!code || (work.running !== null && !work.busy("copy"))}
+              busy={work.busy("copy")}
+              onClick={() => work.run("copy", copyImage)}
+            >
               {copied ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}
               {copied ? "Copied" : "Copy image"}
             </Button>
