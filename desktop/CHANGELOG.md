@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.3.0](https://github.com/sondoannam/dummy-tools/compare/desktop-v0.2.0...desktop-v0.3.0) (2026-12-17)
+
+
+### Features
+
+* **claude:** show which accounts lack a claude.ai connector ([a1cf749](https://github.com/sondoannam/dummy-tools/commit/a1cf7496efb3b667a152e7e2efe7b0e6fc82ea04))
+* **desktop:** glass on macOS, and share the Claude account's plugins ([b82efe4](https://github.com/sondoannam/dummy-tools/commit/b82efe40c5f7cd86421d7cd4e8189df2d543fbff))
+* **desktop:** glass on macOS, and the plugins Setup leaves out ([fc41ba5](https://github.com/sondoannam/dummy-tools/commit/fc41ba5dea17994673ce1f35d22254413dbac38b))
+* **desktop:** motion, moving sidebar icons, a clearer Setup and busy buttons ([e43304d](https://github.com/sondoannam/dummy-tools/commit/e43304d3ff9b93c67e3efda7e4afc6fdafb640e7))
+* **desktop:** motion, moving sidebar icons, a clearer Setup and busy buttons ([1021221](https://github.com/sondoannam/dummy-tools/commit/10212210ecd3ac7cad94745f481b8e78ad7cf253))
+* **desktop:** new icon, themed title bar and menu bar, welcome tour ([dd11ebe](https://github.com/sondoannam/dummy-tools/commit/dd11ebefaca19e41307aa9bb129099752f28d25f))
+* **desktop:** new icon, themed title bar and menu bar, welcome tour ([383d9d3](https://github.com/sondoannam/dummy-tools/commit/383d9d3d1cf8575971cad7f46d88ddec2345b207))
+
+
+### Bug Fixes
+
+* **desktop:** use icon_templated for the macOS menu bar icon ([b216454](https://github.com/sondoannam/dummy-tools/commit/b21645448391e1a53d4130b5e1f0cb577206ac8d))
+* handle review findings on glass, connectors and account plugins ([883b0ec](https://github.com/sondoannam/dummy-tools/commit/883b0ec57c5beaead16635ad86a755d1f8d87657))
+
 ## [0.2.0](https://github.com/sondoannam/dummy-tools/compare/desktop-v0.1.0...desktop-v0.2.0) (2026-12-17)
 
 
