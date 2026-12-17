@@ -159,7 +159,9 @@ function RouteFade({ children }: { children: React.ReactNode }) {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.16, ease: "easeOut" }}
-      className="min-h-full"
+      // A definite height, so screens that fill the pane (Terminals, Snap) get one; longer screens still scroll in the parent.
+      className="h-full"
+      data-testid="route-fade"
     >
       {children}
     </motion.div>

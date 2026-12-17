@@ -9,6 +9,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { MotionConfig } from "motion/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { applyAppIcon } from "./lib/appIcon";
 import { followChanges } from "./lib/live";
 import { setNavigator } from "./lib/nav";
 import { OPEN_TAB_EVENT, openTerminal, type TerminalRequest } from "./lib/os";
@@ -24,6 +25,8 @@ const router = makeRouter(
   location.hash.startsWith("#") && location.hash.length > 1 ? `/${location.hash.slice(1)}` : "/",
 );
 applyTheme(useUi.getState().theme);
+// The Dock forgets a picked icon when the app quits: show it again on each start.
+if (useUi.getState().appIcon !== "marker") void applyAppIcon(useUi.getState().appIcon);
 void followChanges(client);
 setNavigator((to) => void router.navigate({ to }));
 // The popover asks for tabs here, where they live.

@@ -291,6 +291,39 @@ describe("screens against the fixtures", () => {
     expect(await screen.findByText(/^Open Claude Code with a profile here/)).toBeTruthy();
   });
 
+  it("full-height screens get a definite height through the route fade", async () => {
+    // jsdom does no layout, so check the chain of classes: an h-full child of a min-h-full
+    // parent collapses, which left the terminal as a thin black bar in 0.3.0.
+    for (const [path, text] of [
+      ["/terminals", /^Open Claude Code with a profile here/],
+      ["/snap", /Snap/],
+    ] as const) {
+      show(path);
+      await screen.findAllByText(text);
+      const fade = screen.getByTestId("route-fade");
+      expect(fade.className.split(" ")).toContain("h-full");
+      const root = fade.firstElementChild as HTMLElement;
+      expect(root.className.split(" ")).toContain("h-full");
+      cleanup();
+    }
+  });
+
+  it("settings picks the app icon and keeps the choice", async () => {
+    localStorage.removeItem("dummie.appIcon");
+    useUi.setState({ appIcon: "marker" });
+    show("/settings");
+    const group = await screen.findByRole("radiogroup", { name: "App icon" });
+    const badge = within(group).getByRole("radio", { name: "Badge" }) as HTMLInputElement;
+    expect((within(group).getByRole("radio", { name: "Marker" }) as HTMLInputElement).checked).toBe(
+      true,
+    );
+    fireEvent.click(badge);
+    expect(badge.checked).toBe(true);
+    expect(useUi.getState().appIcon).toBe("badge");
+    expect(localStorage.getItem("dummie.appIcon")).toBe("badge");
+    useUi.setState({ appIcon: "marker" });
+  });
+
   it("usage, backups, terminals, settings and the menu bar render", async () => {
     for (const [path, text] of [
       ["/usage", "Alerts"],
