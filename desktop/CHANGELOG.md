@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.4.0](https://github.com/sondoannam/dummy-tools/compare/desktop-v0.3.0...desktop-v0.4.0) (2026-12-17)
+
+
+### Features
+
+* **desktop:** new marker app icon, with marker, badge or hand as the Dock look ([8a26548](https://github.com/sondoannam/dummy-tools/commit/8a26548f4dd510a041bf383aece95dcf26626acc))
+* **desktop:** pick the folder when opening a profile ([c68955a](https://github.com/sondoannam/dummy-tools/commit/c68955a2524fe49eb407a0e758282418671c25d8))
+* **desktop:** pick the folder when opening a profile; fix continue in another profile ([af17d8f](https://github.com/sondoannam/dummy-tools/commit/af17d8f418e8c940fbf8425751885a89f5cfb2a8))
+
+
+### Bug Fixes
+
+* **desktop:** continue a copy in another profile by the transcript's path ([6e5c083](https://github.com/sondoannam/dummy-tools/commit/6e5c083b79868f1c58968b82141a2ecc142c1e66))
+* **desktop:** give full-height screens a height so the terminal fills its pane ([70350ab](https://github.com/sondoannam/dummy-tools/commit/70350ab6941b2f9b9a840ec3be194c739bf6098d))
+* **desktop:** give the icon SVG sources a title for the lint ([897ec33](https://github.com/sondoannam/dummy-tools/commit/897ec33d30fdda7628c0882b538b73027cb3dbca))
+* **desktop:** terminal fills its pane; marker app icon with a choice of looks ([59bbf07](https://github.com/sondoannam/dummy-tools/commit/59bbf0773dcd8114d563d0d11850882b48b0447a))
+
 ## [0.3.0](https://github.com/sondoannam/dummy-tools/compare/desktop-v0.2.0...desktop-v0.3.0) (2026-12-17)
 
 
