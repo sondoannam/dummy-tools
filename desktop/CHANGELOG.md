@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.0](https://github.com/sondoannam/dummy-tools/compare/desktop-v0.1.0...desktop-v0.2.0) (2026-12-17)
+
+
+### Features
+
+* **desktop:** add a photo background and tidy paste to Snap ([6d49b9e](https://github.com/sondoannam/dummy-tools/commit/6d49b9e335f163bf987c94b0e7f93d11e254b1ab))
+* **desktop:** add a Snap screen that turns code into a picture ([b206088](https://github.com/sondoannam/dummy-tools/commit/b206088d54cec94dc9abbfb0447801c65f914679))
+* **desktop:** read the wallpaper and save Snap pictures in the app ([78d30ba](https://github.com/sondoannam/dummy-tools/commit/78d30ba15001a5e6a043a837b102d36e4bae0465))
+* **desktop:** size Snap pictures and fold or resize the panels ([cb54ec6](https://github.com/sondoannam/dummy-tools/commit/cb54ec687cdfc697131a9ca8b8bea02b42f234b0))
+* **desktop:** Snap, turn code into a picture ([ada39c8](https://github.com/sondoannam/dummy-tools/commit/ada39c83a64edd7ce722d103f55e1e5e0e8ed66b))
+
+
+### Bug Fixes
+
+* **desktop:** address Snap review findings ([577d795](https://github.com/sondoannam/dummy-tools/commit/577d795b8a7eef67bf653a04b917ae04b76ec750))
+* **desktop:** make Snap's clipboard and drops work inside the app ([0ae95e5](https://github.com/sondoannam/dummy-tools/commit/0ae95e5f96f615e4c3a83a5862f446717636c078))
+
 ## 0.1.0 (2026-12-16)
 
 
