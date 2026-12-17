@@ -195,6 +195,24 @@ async function start(tab: Tab, session: Session): Promise<void> {
   }
 }
 
+const MONO = '"Atkinson Hyperlegible Mono", ui-monospace, Menlo, Consolas, monospace';
+
+/**
+ * xterm.js measures one character when it opens. If the app's mono font is still
+ * loading it measures the fallback, and letters overlap once the font arrives.
+ */
+async function monoFontReady(): Promise<void> {
+  if (typeof document === "undefined" || !document.fonts?.load) return;
+  try {
+    await Promise.race([
+      document.fonts.load('13px "Atkinson Hyperlegible Mono"'),
+      new Promise((done) => setTimeout(done, 1500)),
+    ]);
+  } catch {
+    // The fallback font is fine.
+  }
+}
+
 /**
  * Show a tab's terminal inside `container`, creating it (and starting its shell)
  * the first time. Returns a function that takes it out again without ending it.
@@ -207,12 +225,13 @@ export async function attach(key: string, container: HTMLElement): Promise<() =>
     const [{ Terminal }, { FitAddon }] = await Promise.all([
       import("@xterm/xterm"),
       import("@xterm/addon-fit"),
+      monoFontReady(),
     ]);
     if (sessions.has(key)) return attach(key, container);
     const host = document.createElement("div");
     host.className = "h-full w-full";
     const term = new Terminal({
-      fontFamily: '"Atkinson Hyperlegible Mono", ui-monospace, Menlo, Consolas, monospace',
+      fontFamily: MONO,
       fontSize: 13,
       cursorBlink: true,
       allowProposedApi: false,

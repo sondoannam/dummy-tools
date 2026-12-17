@@ -291,6 +291,23 @@ describe("screens against the fixtures", () => {
     expect(await screen.findByText(/^Open Claude Code with a profile here/)).toBeTruthy();
   });
 
+  it("full-height screens get a definite height through the route fade", async () => {
+    // jsdom does no layout, so check the chain of classes: an h-full child of a min-h-full
+    // parent collapses, which left the terminal as a thin black bar in 0.3.0.
+    for (const [path, text] of [
+      ["/terminals", /^Open Claude Code with a profile here/],
+      ["/snap", /Snap/],
+    ] as const) {
+      show(path);
+      await screen.findAllByText(text);
+      const fade = screen.getByTestId("route-fade");
+      expect(fade.className.split(" ")).toContain("h-full");
+      const root = fade.firstElementChild as HTMLElement;
+      expect(root.className.split(" ")).toContain("h-full");
+      cleanup();
+    }
+  });
+
   it("usage, backups, terminals, settings and the menu bar render", async () => {
     for (const [path, text] of [
       ["/usage", "Alerts"],
