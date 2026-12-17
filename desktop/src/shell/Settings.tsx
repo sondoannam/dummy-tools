@@ -243,6 +243,14 @@ export function Settings() {
               {store.data?.root.replace(/^\/Users\/[^/]+/, "~") ?? "…"}
             </dd>
           </dl>
+          <Button
+            size="sm"
+            variant="quiet"
+            className="mt-3"
+            onClick={() => useUi.getState().setWelcomeOpen(true)}
+          >
+            Show the welcome tour
+          </Button>
         </Row>
       </div>
     </div>

@@ -300,6 +300,17 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
                 toggle_popover(tray.app_handle());
             }
         });
+    // On macOS the menu bar icon is a black template image, which macOS tints
+    // to match the menu bar, light or dark. Other systems show the app icon.
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder
+            .icon(tauri::image::Image::from_bytes(include_bytes!(
+                "../icons/tray-template.png"
+            ))?)
+            .icon_as_template(true);
+    }
+    #[cfg(not(target_os = "macos"))]
     if let Some(icon) = app.default_window_icon() {
         builder = builder.icon(icon.clone());
     }

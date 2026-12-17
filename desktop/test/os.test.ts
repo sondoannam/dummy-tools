@@ -1,8 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setNavigator } from "@/lib/nav";
 import { openTerminal } from "@/lib/os";
 import { PtyInput, useTabs } from "@/lib/tabs";
 import { useUi } from "@/shell/store";
+
+const appTheme = vi.hoisted(() => ({ setTheme: vi.fn(async (_mode: string | null) => {}) }));
+vi.mock("@tauri-apps/api/app", () => appTheme);
 
 afterEach(() => {
   useUi.setState({ toasts: [], claudePath: "", terminal: "auto", openIn: "app" });
@@ -85,6 +88,24 @@ describe("themes", () => {
     }
     applyTheme("system");
     expect(document.documentElement.dataset.theme).toBe("light");
+  });
+
+  it("gives title bars and the menu bar the theme's light or dark", async () => {
+    const { applyTheme } = await import("@/shell/store");
+    const w = window as unknown as Record<string, unknown>;
+    w.__TAURI_INTERNALS__ = {};
+    try {
+      appTheme.setTheme.mockClear();
+      applyTheme("graphite");
+      await vi.waitFor(() => expect(appTheme.setTheme).toHaveBeenLastCalledWith("dark"));
+      applyTheme("paper");
+      await vi.waitFor(() => expect(appTheme.setTheme).toHaveBeenLastCalledWith("light"));
+      // The system theme hands the choice back to the system.
+      applyTheme("system");
+      await vi.waitFor(() => expect(appTheme.setTheme).toHaveBeenLastCalledWith(null));
+    } finally {
+      delete w.__TAURI_INTERNALS__;
+    }
   });
 
   it("gives every named theme its own colours", async () => {

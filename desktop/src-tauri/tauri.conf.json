@@ -20,7 +20,9 @@
         "minWidth": 720,
         "minHeight": 480,
         "visible": false,
-        "dragDropEnabled": false
+        "dragDropEnabled": false,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true
       },
       {
         "label": "tray",
@@ -49,7 +51,7 @@
     "active": true,
     "targets": "all",
     "category": "DeveloperTool",
-    "shortDescription": "Several Claude Code accounts on one computer",
+    "shortDescription": "Claude Code accounts, usage and small developer tools in one app",
     "externalBin": [
       "binaries/dummie"
     ],

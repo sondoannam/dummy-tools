@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { makeRouter } from "@/router";
+import { useUi } from "@/shell/store";
 
 beforeAll(() => {
   // jsdom has no matchMedia; the theme code asks for it.
@@ -154,6 +155,43 @@ describe("screens against the fixtures", () => {
     expect(await within(side).findByRole("button", { name: "Stop recording" })).toBeTruthy();
     const main = screen.getByRole("region", { name: "Usage of main" });
     expect(within(main).getByText("31%")).toBeTruthy();
+  });
+
+  it("the welcome tour walks through the app and records the main profile's usage", async () => {
+    show("/usage");
+    const main = await screen.findByRole("region", { name: "Usage of main" });
+    fireEvent.click(within(main).getByRole("button", { name: "Stop recording" }));
+    await within(main).findByRole("button", { name: "Record usage" });
+
+    act(() => useUi.getState().setWelcomeOpen(true));
+    const tour = await screen.findByRole("dialog", {
+      name: "Your Claude Code accounts, side by side",
+    });
+    fireEvent.click(within(tour).getByRole("button", { name: "Show me around" }));
+    expect(await within(tour).findByText("Conversations")).toBeTruthy();
+    fireEvent.click(within(tour).getByRole("button", { name: "Next" }));
+    fireEvent.click(within(tour).getByRole("radio", { name: "Graphite" }));
+    expect(useUi.getState().theme).toBe("graphite");
+    fireEvent.click(within(tour).getByRole("button", { name: "Next" }));
+    const record = await within(tour).findByRole("checkbox", {
+      name: /^Record the usage of main/,
+    });
+    expect((record as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(within(tour).getByRole("button", { name: "Start using dummie" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await within(main).findByRole("button", { name: "Stop recording" })).toBeTruthy();
+    expect(localStorage.getItem("dummie.welcomed")).toBe("yes");
+    useUi.getState().setTheme("system");
+  });
+
+  it("the welcome tour can be skipped and shown again from Settings", async () => {
+    show("/settings");
+    fireEvent.click(await screen.findByRole("button", { name: "Show the welcome tour" }));
+    const tour = await screen.findByRole("dialog");
+    fireEvent.click(within(tour).getByRole("button", { name: "Skip" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(useUi.getState().welcomeOpen).toBe(false);
   });
 
   it("settings turn the login item and menu-bar-only mode on", async () => {

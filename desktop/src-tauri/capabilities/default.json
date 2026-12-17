@@ -3,5 +3,10 @@
   "identifier": "default",
   "description": "What the app's own pages may do. The core is reached only through the rpc command; pages get no file system or shell access of their own.",
   "windows": ["main", "tray"],
-  "permissions": ["core:default", "dialog:allow-open"]
+  "permissions": [
+    "core:default",
+    "core:app:allow-set-app-theme",
+    "core:window:allow-start-dragging",
+    "dialog:allow-open"
+  ]
 }

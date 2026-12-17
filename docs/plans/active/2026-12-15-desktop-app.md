@@ -509,6 +509,18 @@ before the large claude module depends on them.
       `v*` release and fall back to `latest`. Install notes in the README; key setup in
       PUBLISHING.md. Still to do: the owner makes the updater key and adds it to the
       repository. Waiting for CI and review.
+- [ ] M8 polish, after the owner used 0.2.0 on a Mac (2026-12-17), in three rounds.
+      Round 1: a new app icon (a socket with three coloured cables, the profile
+      cable colours); a black template image for the macOS menu bar icon, which
+      macOS tints for a light or dark menu bar; the main window's title bar as a
+      transparent overlay on macOS, with a drag strip at the top of each column; the
+      app's native parts (title bars, popover, the icon's menu) follow the theme's
+      light or dark through `setTheme` in `@tauri-apps/api/app`; a four-step welcome
+      tour on first start (features, theme, recording the default profile's usage,
+      checked by default), shown again from Settings. Round 2: motion for
+      collapsibles, dialogs and buttons with animated sidebar icons, a clearer Setup
+      screen and a busy state on every action. Round 3: macOS vibrancy and Liquid
+      Glass behind a setting.
 
 ## Decisions
 

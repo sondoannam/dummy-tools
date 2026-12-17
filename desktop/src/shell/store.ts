@@ -48,6 +48,9 @@ interface UiState {
   /** Look for a new release when the app starts, and twice a day after that. */
   autoUpdate: boolean;
   setAutoUpdate: (on: boolean) => void;
+  /** The welcome tour. It opens by itself the first time the app starts. */
+  welcomeOpen: boolean;
+  setWelcomeOpen: (open: boolean) => void;
   toasts: Toast[];
   toast: (text: string, code?: string) => void;
   dismiss: (id: number) => void;
@@ -120,6 +123,12 @@ export const useUi = create<UiState>((set) => ({
     save("autoUpdate", autoUpdate ? "on" : "off");
     set({ autoUpdate });
   },
+  welcomeOpen:
+    typeof window !== "undefined" && "__TAURI_INTERNALS__" in window && load("welcomed") !== "yes",
+  setWelcomeOpen: (welcomeOpen) => {
+    if (!welcomeOpen) save("welcomed", "yes");
+    set({ welcomeOpen });
+  },
   toasts: [],
   toast: (text, code) => {
     const id = next++;
@@ -148,7 +157,24 @@ export function applyTheme(theme: Theme): () => void {
   };
   set();
   media.addEventListener("change", set);
+  const forced = theme === "system" ? null : (THEMES.find((t) => t.id === theme)?.mode ?? null);
+  void nativeTheme(forced);
   return () => media.removeEventListener("change", set);
+}
+
+/**
+ * Give the app's native parts the theme's light or dark too: window title bars,
+ * the menu bar popover and, on macOS, the menu bar icon's own menu. `null`
+ * follows the system again.
+ */
+async function nativeTheme(mode: "light" | "dark" | null): Promise<void> {
+  if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
+  try {
+    const { setTheme } = await import("@tauri-apps/api/app");
+    await setTheme(mode);
+  } catch {
+    // Older shells without the permission keep the system's look.
+  }
 }
 
 // The main window and the menu bar popover are separate pages: keep their themes in step.
