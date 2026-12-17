@@ -1,8 +1,10 @@
+import type { ConnectorView } from "@core/rpc/protocol";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { cableFor } from "@/lib/cables";
 import { ago } from "@/lib/format";
+import { openConnectorsPage } from "@/lib/os";
 import type { CellState, SetupItem } from "@/lib/planned";
 import { useProfiles, useRpc, useRpcAction } from "@/lib/queries";
 import { useUi } from "@/shell/store";
@@ -63,8 +65,9 @@ function HowItWorks({ source }: { source: string }) {
           <li>
             <p className="font-semibold">1. Capture</p>
             <p className="text-[13px] text-ink-2">
-              Copies the skills, agents, settings and MCP servers of {source} into one shared copy.
-              Capture again after you change them there.
+              Copies the skills, agents, settings, MCP servers and plugins of {source} into one
+              shared copy, plugins from your Claude account included. Capture again after you change
+              them there.
             </p>
           </li>
           <li>
@@ -315,7 +318,200 @@ export function Setup() {
             </ul>
           </Collapse>
         </section>
+
+        <LeftOut plugins={data.skippedPlugins ?? []} source={source} />
+        <Connectors profiles={profiles.map((p) => p.name)} />
       </div>
     </div>
+  );
+}
+
+/** Plugins of the captured profile that Setup does not share, so nothing goes missing quietly. */
+function LeftOut({
+  plugins,
+  source,
+}: {
+  plugins: { id: string; reason: string }[];
+  source: string;
+}) {
+  const [open, setOpen] = useState(false);
+  if (plugins.length === 0) return null;
+  return (
+    <section aria-labelledby="left-out" className="rounded-xl border border-line">
+      <button
+        type="button"
+        id="left-out"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="flex w-full items-center justify-between px-4 py-3 text-left"
+      >
+        <span className="font-bold">Plugins of {source} that are not shared</span>
+        <span className="inline-flex items-center gap-2 text-ink-3">
+          {plugins.length}
+          <ChevronDown
+            size={16}
+            aria-hidden
+            className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+          />
+        </span>
+      </button>
+      <Collapse open={open}>
+        <ul className="border-t border-line px-4 py-2">
+          {plugins.map((p) => (
+            <li key={p.id} className="flex gap-3 py-1">
+              <span className="w-64 shrink-0 truncate font-mono text-[12.5px]">{p.id}</span>
+              <span className="text-ink-2">{p.reason}</span>
+            </li>
+          ))}
+          <li className="pt-2 pb-1 text-[12px] text-ink-3">
+            Turn a plugin on, or install it for your user rather than one project, then Capture
+            again to share it.
+          </li>
+        </ul>
+      </Collapse>
+    </section>
+  );
+}
+
+const CONNECTOR_TEXT: Record<ConnectorView["state"], string> = {
+  connected: "Connected",
+  "needs-auth": "Needs sign-in",
+  failed: "Could not connect",
+  other: "Added",
+};
+
+/**
+ * Connectors added on claude.ai belong to that account, so Setup cannot copy them.
+ * This lists which account has which, so the missing ones can be connected by hand.
+ */
+function Connectors({ profiles }: { profiles: string[] }) {
+  const check = useRpcAction("claude.setup.connectors");
+  const result = check.data?.profiles;
+  const byProfile = new Map((result ?? []).map((r) => [r.profile, r]));
+  const columns = result
+    ? [...profiles, ...result.map((r) => r.profile).filter((p) => !profiles.includes(p))]
+    : [];
+  const names = [
+    ...new Set((result ?? []).flatMap((r) => (r.connectors ?? []).map((c) => c.name))),
+  ].sort((a, b) => a.localeCompare(b));
+  const failed = (result ?? []).filter((r) => !r.connectors);
+  const missing = names.reduce(
+    (n, name) =>
+      n +
+      columns.filter((p) => {
+        const list = byProfile.get(p)?.connectors;
+        return list && !list.some((c) => c.name === name);
+      }).length,
+    0,
+  );
+
+  return (
+    <section aria-labelledby="connectors" className="rounded-xl border border-line px-4 py-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="max-w-[60ch]">
+          <h2 id="connectors" className="font-bold">
+            Connectors from claude.ai
+          </h2>
+          <p className="mt-1 text-[13px] text-ink-2">
+            Gmail, Drive and other connectors you add on claude.ai belong to that account, and their
+            sign-in stays with claude.ai, so Setup cannot copy them. Check which accounts lack one,
+            then connect it on claude.ai while signed in to that account.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button busy={check.isPending} onClick={() => check.mutate({})}>
+            {check.isPending ? "Checking…" : result ? "Check again" : "Check accounts"}
+          </Button>
+          <Button onClick={() => openConnectorsPage()}>Open claude.ai connectors</Button>
+        </div>
+      </div>
+      {check.isPending && !result && (
+        <p className="mt-2 text-[12px] text-ink-3">
+          Claude Code checks each connector, so this can take a minute.
+        </p>
+      )}
+      {check.error && <p className="mt-2 text-[13px] text-hot">{String(check.error)}</p>}
+      {failed.length > 0 && (
+        <ul className="mt-3 text-[13px] text-hot">
+          {failed.map((r) => (
+            <li key={r.profile}>
+              Could not check {r.profile}: {r.error ?? "unknown error"}
+            </li>
+          ))}
+        </ul>
+      )}
+      {result && names.length === 0 && failed.length < result.length && (
+        <p className="mt-3 text-[13px] text-ink-2">
+          {failed.length === 0
+            ? "No account has a claude.ai connector yet."
+            : "None of the accounts checked has a claude.ai connector yet."}
+        </p>
+      )}
+      {result && names.length > 0 && (
+        <>
+          <p className="mt-3 text-[13px] text-ink-2">
+            {missing > 0
+              ? `${missing} ${missing === 1 ? "connector is" : "connectors are"} missing across your accounts.`
+              : failed.length === 0
+                ? "Every account has the same connectors."
+                : "Every account checked has the same connectors."}
+          </p>
+          <div className="mt-2 overflow-x-auto scrollbar-thin">
+            <table className="w-full border-collapse text-[13px]">
+              <caption className="sr-only">Which claude.ai connectors each profile has</caption>
+              <thead>
+                <tr className="border-b border-line">
+                  <th scope="col" className="py-2 pr-4 text-left font-semibold">
+                    Connector
+                  </th>
+                  {columns.map((p) => {
+                    const r = byProfile.get(p);
+                    return (
+                      <th
+                        key={p}
+                        scope="col"
+                        className="px-3 py-2 text-left font-semibold"
+                        title={r?.error}
+                      >
+                        {p}
+                        {r && !r.connectors && (
+                          <span className="block font-normal text-ink-3">could not check</span>
+                        )}
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+              <tbody>
+                {names.map((name) => (
+                  <tr key={name} className="border-b border-line last:border-0">
+                    <th scope="row" className="py-1.5 pr-4 text-left font-normal">
+                      {name}
+                    </th>
+                    {columns.map((p) => {
+                      const list = byProfile.get(p)?.connectors;
+                      const c = list?.find((x) => x.name === name);
+                      const text = !list ? "?" : c ? CONNECTOR_TEXT[c.state] : "Not added";
+                      const tone = !list
+                        ? "text-ink-3"
+                        : !c
+                          ? "font-semibold text-warn"
+                          : c.state === "connected"
+                            ? "text-ink-2"
+                            : "text-warn";
+                      return (
+                        <td key={p} className={`px-3 py-1.5 ${tone}`}>
+                          {text}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </section>
   );
 }

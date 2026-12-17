@@ -45,7 +45,8 @@
         "style-src": "'self' 'unsafe-inline'",
         "font-src": "'self' data:"
       }
-    }
+    },
+    "macOSPrivateApi": true
   },
   "bundle": {
     "active": true,

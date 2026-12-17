@@ -51,7 +51,12 @@ import { bridgeStatusLine, isBridge, writeShim } from "./usage";
 export interface PluginsFile {
   marketplaces: Record<string, string>;
   plugins: string[];
+  /** Plugins of the captured profile that are not shared, and why. */
+  skipped?: { id: string; reason: string }[];
 }
+
+/** The local marketplace that holds copies of a Claude account's plugins. */
+export const ACCOUNT_MARKETPLACE = "dummie-account";
 
 type Json = Record<string, unknown>;
 
@@ -156,10 +161,13 @@ function captureLocked(ctx: Context, from: string): CaptureResult {
 
   if (ctx.cli) {
     try {
-      const plugins = capturePlugins(ctx.cli, profileEnv(profile));
+      const plugins = capturePlugins(ctx.cli, profileEnv(profile), store.accountPlugins);
       writeJsonAtomic(store.plugins, plugins);
+      const fromAccount = plugins.plugins.filter((id) =>
+        id.endsWith(`@${ACCOUNT_MARKETPLACE}`),
+      ).length;
       copied.push(
-        `plugins (${plugins.plugins.length} from ${Object.keys(plugins.marketplaces).length} marketplaces)`,
+        `plugins (${plugins.plugins.length} from ${Object.keys(plugins.marketplaces).length} marketplaces${fromAccount ? `, ${fromAccount} from the Claude account` : ""})`,
       );
     } catch (error) {
       warnings.push(`Plugins not captured: ${errorMessage(error)}`);
@@ -172,21 +180,180 @@ function captureLocked(ctx: Context, from: string): CaptureResult {
   return { copied, warnings };
 }
 
-export function capturePlugins(cli: ClaudeCli, env: NodeJS.ProcessEnv): PluginsFile {
+/**
+ * The plugins a profile can share. Installed plugins come back as `name@marketplace`
+ * with where their marketplace comes from. Plugins that came with the Claude account
+ * (claude.ai) cannot be installed by name in another account, so with `accountDir`
+ * their files are copied there as a local marketplace and shared from it. Everything
+ * else is listed in `skipped` with the reason.
+ */
+export function capturePlugins(
+  cli: ClaudeCli,
+  env: NodeJS.ProcessEnv,
+  accountDir?: string,
+): PluginsFile {
   const marketplaces: Record<string, string> = {};
   for (const m of cli.listMarketplaces(env) as MarketplaceInfo[]) {
     const source = marketplaceSource(m);
     if (source) marketplaces[m.name] = source;
   }
-  const plugins = (cli.listPlugins(env) as PluginInfo[])
-    .filter(isPortablePlugin)
-    .map((p) => p.id)
-    .filter((id) => {
-      const marketplace = id.slice(id.lastIndexOf("@") + 1);
-      return marketplace in marketplaces;
-    })
-    .sort();
-  return { marketplaces, plugins };
+  const plugins: string[] = [];
+  const skipped: { id: string; reason: string }[] = [];
+  const account: PluginInfo[] = [];
+  for (const p of cli.listPlugins(env) as PluginInfo[]) {
+    const marketplace = p.id.slice(p.id.lastIndexOf("@") + 1);
+    if (p.scope === "synced") {
+      if (p.enabled) account.push(p);
+      else skipped.push({ id: p.id, reason: "turned off in this profile" });
+    } else if (!p.enabled) skipped.push({ id: p.id, reason: "turned off in this profile" });
+    else if (p.scope !== "user") {
+      skipped.push({ id: p.id, reason: `installed for one project only (${p.scope} scope)` });
+    } else if (!isPortablePlugin(p)) {
+      skipped.push({ id: p.id, reason: "not installed from a marketplace" });
+    } else if (!(marketplace in marketplaces)) {
+      skipped.push({
+        id: p.id,
+        reason: `its marketplace ${marketplace} has no source to add elsewhere`,
+      });
+    } else plugins.push(p.id);
+  }
+  if (accountDir) {
+    const copied = copyAccountPlugins(account, accountDir, skipped);
+    if (copied.length > 0) {
+      marketplaces[ACCOUNT_MARKETPLACE] = accountDir;
+      plugins.push(...copied.map((name) => `${name}@${ACCOUNT_MARKETPLACE}`));
+    }
+  } else {
+    for (const p of account) skipped.push({ id: p.id, reason: "comes with the Claude account" });
+  }
+  plugins.sort();
+  skipped.sort((a, b) => a.id.localeCompare(b.id));
+  return skipped.length > 0 ? { marketplaces, plugins, skipped } : { marketplaces, plugins };
+}
+
+/** A plugin name Claude Code accepts, and safe as a folder name. */
+const PLUGIN_NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
+
+/**
+ * Copy the account's plugins into `dir` as a marketplace Claude Code can add from a
+ * folder. The folder is rebuilt each time, so it holds what the account has now.
+ */
+function copyAccountPlugins(
+  account: PluginInfo[],
+  dir: string,
+  skipped: { id: string; reason: string }[],
+): string[] {
+  const staging = `${dir}.partial`;
+  fs.rmSync(staging, { recursive: true, force: true });
+  const entries: Json[] = [];
+  const names: string[] = [];
+  for (const p of account) {
+    const name = p.id.slice(0, p.id.lastIndexOf("@"));
+    const from = p.installPath;
+    if (!PLUGIN_NAME.test(name) || names.includes(name)) {
+      skipped.push({ id: p.id, reason: "its name cannot be used as a folder" });
+      continue;
+    }
+    if (!from || !fs.existsSync(from) || !fs.statSync(from).isDirectory()) {
+      skipped.push({ id: p.id, reason: "its files are not on this computer yet" });
+      continue;
+    }
+    fs.cpSync(fs.realpathSync(from), path.join(staging, "plugins", name), {
+      recursive: true,
+      verbatimSymlinks: true,
+    });
+    let manifest: Json | undefined;
+    try {
+      manifest = readJson<Json>(path.join(from, ".claude-plugin", "plugin.json"));
+    } catch {
+      // A broken manifest: the marketplace entry describes the plugin instead
+    }
+    const entry: Json = { name, source: `./plugins/${name}` };
+    if (typeof manifest?.description === "string") entry.description = manifest.description;
+    if (p.version && p.version !== "unknown") entry.version = p.version;
+    // Without its own plugin.json, the marketplace entry describes the plugin
+    if (!manifest) entry.strict = false;
+    entries.push(entry);
+    names.push(name);
+  }
+  // Profiles load these plugins in place from this folder, since the marketplace
+  // is a local one. So a plugin that was copied before stays, files and entry,
+  // even when this capture no longer has it: removing it would break the
+  // profiles that installed it. Only the plugins captured now are shared anew.
+  const before = readMarketplacePlugins(dir);
+  for (const old of before) {
+    const name = typeof old.name === "string" ? old.name : "";
+    if (!PLUGIN_NAME.test(name) || names.includes(name)) continue;
+    const kept = path.join(dir, "plugins", name);
+    if (!fs.existsSync(kept)) continue;
+    fs.cpSync(kept, path.join(staging, "plugins", name), {
+      recursive: true,
+      verbatimSymlinks: true,
+    });
+    entries.push(old);
+  }
+  if (entries.length === 0) {
+    fs.rmSync(staging, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+    return [];
+  }
+  writeJsonAtomic(path.join(staging, ".claude-plugin", "marketplace.json"), {
+    name: ACCOUNT_MARKETPLACE,
+    owner: { name: "dummie" },
+    description: "Copies of the plugins of a Claude account, shared by dummie",
+    plugins: entries,
+  });
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.renameSync(staging, dir);
+  return names;
+}
+
+/** The plugin entries of the account marketplace in `dir`, or none. */
+function readMarketplacePlugins(dir: string): Json[] {
+  try {
+    const m = readJson<Json>(path.join(dir, ".claude-plugin", "marketplace.json"));
+    return Array.isArray(m?.plugins)
+      ? (m.plugins as unknown[]).filter((p): p is Json => isPlainObject(p))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Names of the plugins that came with a profile's Claude account, read from its
+ * folder so no CLI is needed. A profile that has one needs no copy of it.
+ */
+export function accountPluginNames(profileDir: string): Set<string> {
+  const names = new Set<string>();
+  const root = path.join(profileDir, "plugins", "synced");
+  let accounts: string[];
+  try {
+    accounts = fs.readdirSync(root);
+  } catch {
+    return names;
+  }
+  for (const account of accounts) {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(path.join(root, account), { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const e of entries) {
+      if (!e.isDirectory()) continue;
+      let manifest: Json | undefined;
+      try {
+        manifest = readJson<Json>(
+          path.join(root, account, e.name, ".claude-plugin", "plugin.json"),
+        );
+      } catch {
+        // A half-written or broken manifest: fall back to the folder's name.
+      }
+      names.add(typeof manifest?.name === "string" ? manifest.name : e.name);
+    }
+  }
+  return names;
 }
 
 // ---------------------------------------------------------------- apply
@@ -515,17 +682,27 @@ function planPlugins(
     try {
       haveMarkets = new Set(cli.listMarketplaces(env).map((m) => m.name));
       // A project-scope install elsewhere must not stand in for the user-scope one
-      havePlugins = new Set(
-        cli
-          .listPlugins(env)
-          .filter((p) => p.scope === "user")
-          .map((p) => p.id),
-      );
+      const listed = cli.listPlugins(env);
+      havePlugins = new Set(listed.filter((p) => p.scope === "user").map((p) => p.id));
+      // A plugin this profile's own account already brings needs no copy
+      for (const p of listed) {
+        if (p.scope === "synced") {
+          havePlugins.add(`${p.id.slice(0, p.id.lastIndexOf("@"))}@${ACCOUNT_MARKETPLACE}`);
+        }
+      }
     } catch (error) {
       warnings.push(`Plugins skipped: ${errorMessage(error)}`);
       return;
     }
+  const toInstall = wanted.plugins.filter((id) => !havePlugins.has(id));
   for (const [name, source] of Object.entries(wanted.marketplaces)) {
+    // The account copies are added only where some of them get installed
+    if (
+      name === ACCOUNT_MARKETPLACE &&
+      !toInstall.some((id) => id.endsWith(`@${ACCOUNT_MARKETPLACE}`))
+    ) {
+      continue;
+    }
     if (!haveMarkets.has(name)) {
       add(`add plugin marketplace ${name} (${source})`, (io) => {
         cli.addMarketplace(source, env);
@@ -533,13 +710,11 @@ function planPlugins(
       });
     }
   }
-  for (const id of wanted.plugins) {
-    if (!havePlugins.has(id)) {
-      add(`install plugin ${id}`, (io) => {
-        cli.installPlugin(id, env);
-        io.record({ op: "plugin", id });
-      });
-    }
+  for (const id of toInstall) {
+    add(`install plugin ${id}`, (io) => {
+      cli.installPlugin(id, env);
+      io.record({ op: "plugin", id });
+    });
   }
 }
 
@@ -1109,7 +1284,14 @@ export function hasStoreContent(ctx: Context): boolean {
 /** The store files a snapshot holds, by name inside the store folder. */
 function storeItems(home: string): string[] {
   const store = storePaths(home);
-  return [store.shared, store.settingsBase, store.mcp, store.plugins, store.captured];
+  return [
+    store.shared,
+    store.settingsBase,
+    store.mcp,
+    store.plugins,
+    store.accountPlugins,
+    store.captured,
+  ];
 }
 
 function snapshotStore(home: string, label: string, prune = true): string | undefined {

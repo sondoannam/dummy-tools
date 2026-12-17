@@ -9,7 +9,7 @@ import {
   setStartAtLogin,
   shellSettings,
 } from "@/lib/shell";
-import { THEMES, type Theme, useUi } from "./store";
+import { glassAvailable, THEMES, type Theme, useUi } from "./store";
 import { Button, PageHeader } from "./ui";
 import { UPDATE_KEY, updateStatus, useUpdate } from "./updates";
 
@@ -130,6 +130,8 @@ export function Settings() {
   const warnAt = useUi((s) => s.warnAt);
   const notifyOn = useUi((s) => s.notifyOn);
   const setNotifyOn = useUi((s) => s.setNotifyOn);
+  const glass = useUi((s) => s.glass);
+  const setGlass = useUi((s) => s.setGlass);
   const trayTitle = useUi((s) => s.trayTitle);
   const setTrayTitle = useUi((s) => s.setTrayTitle);
   const queryClient = useQueryClient();
@@ -163,6 +165,16 @@ export function Settings() {
             ))}
           </select>
         </Row>
+        {glassAvailable ? (
+          <Row
+            title="Glass"
+            hint="The sidebar and the menu bar popover let the desktop show through. Liquid Glass on macOS 26, a frosted look before that. High contrast stays solid."
+          >
+            <Check checked={glass} onChange={setGlass}>
+              See-through sidebar and popover
+            </Check>
+          </Row>
+        ) : null}
         <Row title="Open Claude Code in" hint="Where Open and Continue start it.">
           <select
             aria-label="Open Claude Code in"

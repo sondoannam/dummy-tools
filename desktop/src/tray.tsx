@@ -11,6 +11,7 @@ import { applyTheme, useUi } from "./shell/store";
 import { TrayPopover } from "./tray/TrayPopover";
 
 setSurface("tray");
+document.documentElement.classList.add("tray-window");
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 applyTheme(useUi.getState().theme);
 void followChanges(client);

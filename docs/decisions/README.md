@@ -14,3 +14,4 @@ old one and mark the old one `Superseded by NNNN`; do not rewrite history.
 | [0005](0005-continue-sessions-by-fork.md)             | Continue a conversation in another profile by forking  | Accepted |
 | [0006](0006-desktop-app-with-tauri.md)                | A Tauri desktop app drives the same core as the CLI    | Proposed |
 | [0007](0007-show-the-account-a-profile-uses.md)       | Show which account a profile is signed in to           | Proposed |
+| [0008](0008-share-account-plugins-as-copies.md)       | Share the Claude account's plugins as copies           | Proposed |

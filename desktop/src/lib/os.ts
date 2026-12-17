@@ -78,6 +78,23 @@ export async function reveal(path: string): Promise<void> {
   useUi.getState().toast("The app shows this file in Finder or Explorer", path);
 }
 
+/** claude.ai's connectors page, where an account connects Gmail, Drive and the like. */
+export const CONNECTORS_PAGE = "https://claude.ai/settings/connectors";
+
+/** Open claude.ai's connectors page in the browser. */
+export async function openConnectorsPage(): Promise<void> {
+  if (inTauri()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    try {
+      await invoke("open_connectors_page");
+    } catch (error) {
+      useUi.getState().toast(`Could not open the browser: ${String(error)}`, CONNECTORS_PAGE);
+    }
+    return;
+  }
+  window.open(CONNECTORS_PAGE, "_blank", "noopener");
+}
+
 export async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);

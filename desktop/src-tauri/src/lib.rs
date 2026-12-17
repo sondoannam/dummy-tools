@@ -128,6 +128,17 @@ fn reveal(app: AppHandle, path: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// claude.ai's connectors page. Fixed here, so the page cannot ask the shell to open
+/// anything else through this command.
+const CONNECTORS_PAGE: &str = "https://claude.ai/settings/connectors";
+
+#[tauri::command]
+fn open_connectors_page(app: AppHandle) -> Result<(), String> {
+    app.opener()
+        .open_url(CONNECTORS_PAGE, None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn show_main_window(app: AppHandle) {
     show_main(&app);
@@ -201,6 +212,38 @@ fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
         .body(body)
         .show()
         .map_err(|e| e.to_string())
+}
+
+/// Put glass behind the calling window, or take it away: Liquid Glass on macOS 26,
+/// vibrancy before that, nothing elsewhere. The page decides which parts let it through.
+#[tauri::command]
+fn set_glass(window: tauri::WebviewWindow, on: bool) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use tauri_plugin_liquid_glass::{GlassMaterialVariant, LiquidGlassConfig, LiquidGlassExt};
+        let popover = window.label() == "tray";
+        let config = LiquidGlassConfig {
+            enabled: on,
+            // The popover is a floating panel with rounded corners; the main window is not
+            corner_radius: if popover { 12.0 } else { 0.0 },
+            variant: if popover {
+                GlassMaterialVariant::Regular
+            } else {
+                GlassMaterialVariant::Sidebar
+            },
+            ..Default::default()
+        };
+        window
+            .app_handle()
+            .liquid_glass()
+            .set_effect(&window, config)
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (window, on);
+        Ok(())
+    }
 }
 
 #[tauri::command]
@@ -304,11 +347,9 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
     // to match the menu bar, light or dark. Other systems show the app icon.
     #[cfg(target_os = "macos")]
     {
-        builder = builder
-            .icon(tauri::image::Image::from_bytes(include_bytes!(
-                "../icons/tray-template.png"
-            ))?)
-            .icon_as_template(true);
+        builder = builder.icon_templated(tauri::image::Image::from_bytes(include_bytes!(
+            "../icons/tray-template.png"
+        ))?);
     }
     #[cfg(not(target_os = "macos"))]
     if let Some(icon) = app.default_window_icon() {
@@ -443,6 +484,10 @@ pub fn run() {
             show_main(app);
         }));
     }
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder.plugin(tauri_plugin_liquid_glass::init());
+    }
     // Only release builds know where updates come from (see update.rs).
     if updates {
         builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
@@ -506,6 +551,7 @@ pub fn run() {
             open_terminal,
             terminals,
             reveal,
+            open_connectors_page,
             show_main_window,
             quit_app,
             shell_settings,
@@ -513,6 +559,7 @@ pub fn run() {
             set_start_at_login,
             notify,
             set_tray_summary,
+            set_glass,
             pty_open,
             pty_write,
             pty_resize,

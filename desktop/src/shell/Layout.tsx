@@ -197,7 +197,7 @@ export function Layout() {
       <aside
         // The window buttons need 76px when the sidebar is narrow.
         style={{ width: compact ? (overlayTitleBar ? 76 : 56) : sidebar.size }}
-        className={`pane-anim flex shrink-0 flex-col gap-4 overflow-y-auto border-r border-line bg-sidebar pb-3 max-[720px]:hidden ${overlayTitleBar ? "pt-0" : "pt-3"} ${compact ? "px-2" : "px-3"}`}
+        className={`glass-sidebar pane-anim flex shrink-0 flex-col gap-4 overflow-y-auto border-r border-line bg-sidebar pb-3 max-[720px]:hidden ${overlayTitleBar ? "pt-0" : "pt-3"} ${compact ? "px-2" : "px-3"}`}
       >
         {overlayTitleBar ? (
           <div className="-mb-4">

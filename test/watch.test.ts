@@ -18,16 +18,20 @@ afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-/** Wait until `areas` holds `area`, or fail after a few seconds. */
+/** How long to wait for a change; macOS runners can take seconds to report one. */
+const WAIT_MS = 10_000;
+
+/** Wait until `areas` holds `area`, or fail with what was seen. */
 async function waitFor(areas: ChangeArea[], area: ChangeArea): Promise<void> {
-  const until = Date.now() + 5000;
+  const until = Date.now() + WAIT_MS;
   while (!areas.includes(area)) {
     if (Date.now() > until) throw new Error(`no "${area}" change, saw ${areas.join(", ")}`);
     await new Promise((r) => setTimeout(r, 50));
   }
 }
 
-describe("watchClaude", () => {
+// A test waits for up to three changes, each up to WAIT_MS, so give it room past that.
+describe("watchClaude", { timeout: WAIT_MS * 4 }, () => {
   it("tells which area changed, once per burst, and writes nothing", async () => {
     const home = path.join(root, "store");
     const profile = path.join(root, ".claude-alt");
