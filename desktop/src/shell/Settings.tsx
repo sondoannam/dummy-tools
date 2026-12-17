@@ -9,6 +9,7 @@ import {
   setStartAtLogin,
   shellSettings,
 } from "@/lib/shell";
+import { AppIconPicker } from "./AppIconPicker";
 import { glassAvailable, THEMES, type Theme, useUi } from "./store";
 import { Button, PageHeader } from "./ui";
 import { UPDATE_KEY, updateStatus, useUpdate } from "./updates";
@@ -164,6 +165,12 @@ export function Settings() {
               </option>
             ))}
           </select>
+        </Row>
+        <Row
+          title="App icon"
+          hint="Shows in the Dock or taskbar while the app runs. Finder and the installer keep the marker."
+        >
+          <AppIconPicker />
         </Row>
         {glassAvailable ? (
           <Row

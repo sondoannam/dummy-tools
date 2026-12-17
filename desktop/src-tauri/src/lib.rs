@@ -246,6 +246,59 @@ fn set_glass(window: tauri::WebviewWindow, on: bool) -> Result<(), String> {
     }
 }
 
+/// The app icon's looks, as the Settings screen names them.
+fn app_icon_png(name: &str) -> Option<&'static [u8]> {
+    match name {
+        "marker" => Some(include_bytes!("../icons/appearance/marker.png")),
+        "badge" => Some(include_bytes!("../icons/appearance/badge.png")),
+        "hand" => Some(include_bytes!("../icons/appearance/hand.png")),
+        _ => None,
+    }
+}
+
+/// Show another look of the app icon while the app runs: the Dock icon on macOS,
+/// the windows' (and the tray's) icon elsewhere. The bundle's own icon stays as built.
+#[tauri::command]
+fn set_app_icon(app: AppHandle, name: String) -> Result<(), String> {
+    let png = app_icon_png(&name).ok_or_else(|| format!("no app icon named {name}"))?;
+    #[cfg(target_os = "macos")]
+    {
+        let (done, wait) = std::sync::mpsc::channel();
+        app.run_on_main_thread(move || {
+            let _ = done.send(set_dock_icon(png));
+        })
+        .map_err(|e| e.to_string())?;
+        wait.recv().map_err(|e| e.to_string())?
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let image = tauri::image::Image::from_bytes(png).map_err(|e| e.to_string())?;
+        for window in app.webview_windows().values() {
+            window.set_icon(image.clone()).map_err(|e| e.to_string())?;
+        }
+        if let Some(tray) = app.tray_by_id("main") {
+            tray.set_icon(Some(image)).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn set_dock_icon(png: &'static [u8]) -> Result<(), String> {
+    use objc2::AllocAnyThread;
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSApplication, NSImage};
+    use objc2_foundation::NSData;
+
+    let mtm = MainThreadMarker::new().ok_or("not on the main thread")?;
+    let data = NSData::with_bytes(png);
+    let image = NSImage::initWithData(NSImage::alloc(), &data).ok_or("could not read the icon")?;
+    let app = NSApplication::sharedApplication(mtm);
+    // SAFETY: on the main thread, with a valid image.
+    unsafe { app.setApplicationIconImage(Some(&image)) };
+    Ok(())
+}
+
 #[tauri::command]
 fn set_tray_summary(app: AppHandle, summary: shell::TraySummary) -> Result<(), String> {
     let Some(tray) = app.tray_by_id("main") else {
@@ -560,6 +613,7 @@ pub fn run() {
             notify,
             set_tray_summary,
             set_glass,
+            set_app_icon,
             pty_open,
             pty_write,
             pty_resize,

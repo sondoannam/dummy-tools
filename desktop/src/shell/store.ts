@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { type AppIcon, applyAppIcon, isAppIcon } from "@/lib/appIcon";
 
 /** Colour themes. "system" follows the OS between light and dark. */
 export const THEMES = [
@@ -51,6 +52,9 @@ interface UiState {
   /** Glass behind the sidebar and the menu bar popover (macOS). Off in High contrast. */
   glass: boolean;
   setGlass: (on: boolean) => void;
+  /** Which look the app icon shows in the Dock or taskbar. */
+  appIcon: AppIcon;
+  setAppIcon: (icon: AppIcon) => void;
   /** The welcome tour. It opens by itself the first time the app starts. */
   welcomeOpen: boolean;
   setWelcomeOpen: (open: boolean) => void;
@@ -78,6 +82,11 @@ function save(key: string, value: string): void {
 function savedTheme(): Theme {
   const t = load("theme");
   return isTheme(t) ? t : "system";
+}
+
+function savedAppIcon(): AppIcon {
+  const icon = load("appIcon");
+  return isAppIcon(icon) ? icon : "marker";
 }
 
 let next = 1;
@@ -131,6 +140,12 @@ export const useUi = create<UiState>((set) => ({
     save("glass", glass ? "on" : "off");
     set({ glass });
     applyGlass();
+  },
+  appIcon: savedAppIcon(),
+  setAppIcon: (appIcon) => {
+    save("appIcon", appIcon);
+    set({ appIcon });
+    void applyAppIcon(appIcon);
   },
   welcomeOpen:
     typeof window !== "undefined" && "__TAURI_INTERNALS__" in window && load("welcomed") !== "yes",
@@ -230,6 +245,9 @@ if (typeof window !== "undefined") {
     if (event.key === "dummie.theme" && isTheme(event.newValue)) {
       useUi.setState({ theme: event.newValue });
       applyTheme(event.newValue);
+    }
+    if (event.key === "dummie.appIcon" && isAppIcon(event.newValue)) {
+      useUi.setState({ appIcon: event.newValue });
     }
     if (event.key === "dummie.glass") {
       useUi.setState({ glass: event.newValue !== "off" });

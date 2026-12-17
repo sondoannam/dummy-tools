@@ -9,8 +9,9 @@ import {
   Users,
 } from "lucide-react";
 import { useState } from "react";
+import { appIconSrc } from "@/lib/appIcon";
 import { useProfiles, useRpc, useRpcAction } from "@/lib/queries";
-import icon from "../../src-tauri/icons/128x128@2x.png";
+import { AppIconPicker } from "./AppIconPicker";
 import { THEMES, useUi } from "./store";
 import { Button } from "./ui";
 
@@ -95,6 +96,8 @@ function Looks() {
           </label>
         ))}
       </div>
+      <p className="mt-5 mb-3 text-ink-2">And the icon the app shows in the Dock:</p>
+      <AppIconPicker name="welcome-app-icon" />
     </fieldset>
   );
 }
@@ -154,6 +157,7 @@ export function Welcome() {
   const open = useUi((s) => s.welcomeOpen);
   const setOpen = useUi((s) => s.setWelcomeOpen);
   const toast = useUi((s) => s.toast);
+  const appIcon = useUi((s) => s.appIcon);
   const [step, setStep] = useState(0);
   const [record, setRecord] = useState(true);
   const { main, tracking } = useMainUsage();
@@ -191,7 +195,7 @@ export function Welcome() {
           <div className="overflow-y-auto px-8 pt-8 pb-6">
             {step === 0 ? (
               <div className="flex flex-col items-start gap-4">
-                <img src={icon} alt="" width={72} height={72} />
+                <img src={appIconSrc(appIcon)} alt="" width={72} height={72} />
                 <Dialog.Title className="text-[24px] font-bold tracking-[-0.02em]">
                   Your Claude Code accounts, side by side
                 </Dialog.Title>
