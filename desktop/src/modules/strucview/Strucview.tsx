@@ -1,9 +1,11 @@
-import { Check, Copy, FolderOpen, X } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import { Check, Copy, FolderOpen, ImagePlus, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { chooseFolder, copyText } from "@/lib/os";
 import { useRpc } from "@/lib/queries";
 import { inTauri } from "@/lib/rpc";
 import { Button, Failure, PageHeader } from "@/shell/ui";
+import { useSnap } from "../snap/store";
 
 const LEVELS = [1, 2, 3, 4, 5, "all"] as const;
 const FORMATS = [
@@ -21,6 +23,8 @@ export function Strucview() {
   const [skip, setSkip] = useState<string[]>(["coverage"]);
   const [draft, setDraft] = useState("");
   const [copied, setCopied] = useState(false);
+  const navigate = useNavigate();
+  const handOff = useSnap((s) => s.handOff);
 
   const tree = useRpc(
     "strucview.tree",
@@ -165,6 +169,24 @@ export function Strucview() {
             </fieldset>
             <div className="flex items-center gap-3">
               {tree.data ? <span className="text-ink-3">{tree.data.entries} entries</span> : null}
+              <Button
+                disabled={!tree.data}
+                onClick={() => {
+                  if (!tree.data) return;
+                  const out = tree.data.output;
+                  // A picture of the tree reads better without the Markdown fence.
+                  const fenced = /^```\w*\n([\s\S]*)\n```$/.exec(out);
+                  handOff({
+                    code: fenced ? fenced[1] : out,
+                    lang: format === "json" ? "json" : "tree",
+                    title: dir.split(/[\\/]/).filter(Boolean).pop() ?? "",
+                  });
+                  navigate({ to: "/snap" });
+                }}
+              >
+                <ImagePlus size={15} aria-hidden />
+                Create image
+              </Button>
               <Button
                 variant="primary"
                 disabled={!tree.data}

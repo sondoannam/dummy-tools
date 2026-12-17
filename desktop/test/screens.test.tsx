@@ -98,6 +98,55 @@ describe("screens against the fixtures", () => {
     expect(document.querySelector("pre")?.textContent).toContain("├── desktop");
   });
 
+  it("strucview hands its tree to Snap, which draws it", async () => {
+    const router = show("/strucview");
+    await screen.findByText(/entries$/);
+    fireEvent.click(screen.getByRole("button", { name: "Create image" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/snap"));
+    const code = (await screen.findByRole("textbox", { name: "Code" })) as HTMLTextAreaElement;
+    expect(code.value).toContain("├── desktop");
+    expect((screen.getByRole("textbox", { name: "Window title" }) as HTMLInputElement).value).toBe(
+      "dummy-tools",
+    );
+    const preview = await screen.findByRole(
+      "img",
+      { name: "Preview of the picture" },
+      { timeout: 4000 },
+    );
+    expect(preview.querySelector("svg")).toBeTruthy();
+  });
+
+  it("Snap pastes a sample in the preview when the clipboard cannot be read", async () => {
+    show("/snap");
+    fireEvent.click(await screen.findByRole("button", { name: /Paste your clipboard/ }));
+    const code = (await screen.findByRole("textbox", { name: "Code" })) as HTMLTextAreaElement;
+    await waitFor(() => expect(code.value).toContain("loadConfig"));
+    expect(screen.getByRole("combobox", { name: "Language" })).toHaveProperty("value", "auto");
+  });
+
+  it("Snap takes dropped text, but leaves drags inside its fields to the field", async () => {
+    show("/snap");
+    const code = (await screen.findByRole("textbox", { name: "Code" })) as HTMLTextAreaElement;
+    const text = (value: string) => ({
+      dataTransfer: { types: ["text/plain"], files: [], getData: () => value },
+    });
+    const area = screen.getByRole("region", { name: "Code and preview" });
+    expect(fireEvent.drop(area, text("const dropped = 1;"))).toBe(false);
+    await waitFor(() => expect(code.value).toBe("const dropped = 1;"));
+
+    // A move within the editor is the textarea's own: not cancelled, not taken over.
+    expect(fireEvent.dragOver(code, text("dropped"))).toBe(true);
+    expect(fireEvent.drop(code, text("dropped"))).toBe(true);
+    expect(code.value).toBe("const dropped = 1;");
+
+    // An image is still taken even when it lands on the editor.
+    const image = new File([new Uint8Array([137, 80, 78, 71])], "shot.png", { type: "image/png" });
+    const files = { dataTransfer: { types: ["Files"], files: [image], getData: () => "" } };
+    expect(fireEvent.dragOver(code, files)).toBe(false);
+    expect(fireEvent.drop(code, files)).toBe(false);
+    expect(code.value).toBe("const dropped = 1;");
+  });
+
   it("usage can be recorded for a profile that does not record it yet", async () => {
     show("/usage");
     const side = await screen.findByRole("region", { name: "Usage of side" });

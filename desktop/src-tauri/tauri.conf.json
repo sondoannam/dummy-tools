@@ -19,7 +19,8 @@
         "height": 760,
         "minWidth": 720,
         "minHeight": 480,
-        "visible": false
+        "visible": false,
+        "dragDropEnabled": false
       },
       {
         "label": "tray",
@@ -37,8 +38,8 @@
     "security": {
       "csp": {
         "default-src": "'self'",
-        "connect-src": "ipc: http://ipc.localhost",
-        "img-src": "'self' data:",
+        "connect-src": "'self' ipc: http://ipc.localhost",
+        "img-src": "'self' data: blob:",
         "style-src": "'self' 'unsafe-inline'",
         "font-src": "'self' data:"
       }
