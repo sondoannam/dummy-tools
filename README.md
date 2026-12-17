@@ -259,6 +259,9 @@ How each part is shared:
   profiles whose account lacks them (decision 0008). Capture again to pick up their updates.
   Plugins that are turned off or installed for one project only are left out, and Setup in the
   app says why.
+- **Connectors** you add on claude.ai (Gmail, Drive and the like) are not copied: they belong to
+  that account and their sign-in stays with claude.ai. Setup in the app can check which accounts
+  lack one, so you can connect it on claude.ai while signed in to that account.
 
 A profile can leave parts of the store out: `dummie claude share alt --skip skills/review mcp/db`
 keeps that skill and that MCP server as `alt`'s own, and `--include` shares them again. Items are

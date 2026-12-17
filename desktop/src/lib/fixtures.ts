@@ -1,6 +1,7 @@
 import type {
   ActionView,
   BackupView,
+  ProfileConnectorsView,
   ProfileView,
   SessionView,
   TreeView,
@@ -210,6 +211,21 @@ const SKIPPED_PLUGINS = [
   { id: "pyright-lsp@claude-plugins-official", reason: "turned off in this profile" },
   { id: "team-tools@acme", reason: "installed for one project only (project scope)" },
 ];
+
+const CONNECTORS: { profiles: ProfileConnectorsView[] } = {
+  profiles: [
+    {
+      profile: "main",
+      connectors: [
+        { name: "Gmail", state: "connected" },
+        { name: "Google Calendar", state: "connected" },
+        { name: "Notion", state: "needs-auth" },
+      ],
+    },
+    { profile: "work", connectors: [{ name: "Gmail", state: "connected" }] },
+    { profile: "side", connectors: null, error: "claude mcp list took too long" },
+  ],
+};
 
 function seedBackups(): BackupView[] {
   return [
@@ -617,6 +633,7 @@ export function fixtureBridge(): Bridge {
         skippedPlugins: SKIPPED_PLUGINS,
       };
     },
+    "claude.setup.connectors": () => CONNECTORS,
     "strucview.tree": (p) =>
       treeView(p as { level?: number | "all"; dirsOnly?: boolean; format?: string }),
   };

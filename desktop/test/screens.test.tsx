@@ -69,6 +69,17 @@ describe("screens against the fixtures", () => {
     expect(screen.getByText("turned off in this profile")).toBeTruthy();
   });
 
+  it("setup checks which accounts lack a claude.ai connector", async () => {
+    show("/setup");
+    fireEvent.click(await screen.findByRole("button", { name: "Check accounts" }));
+    const table = await screen.findByRole("table", { name: /claude.ai connectors/ });
+    expect(screen.getByText("2 connectors are missing across your accounts.")).toBeTruthy();
+    const notion = within(table).getByRole("row", { name: /Notion/ });
+    expect(within(notion).getByText("Needs sign-in")).toBeTruthy();
+    expect(within(notion).getByText("Not added")).toBeTruthy();
+    expect(within(table).getByText("could not check")).toBeTruthy();
+  });
+
   it("the sidebar links carry their icons", async () => {
     show("/");
     const nav = await screen.findByRole("link", { name: /Setup/ });

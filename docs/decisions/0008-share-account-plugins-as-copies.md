@@ -46,3 +46,6 @@ Tradeoffs:
 
 - The copies are frozen at capture time; capture again to pick up updates.
 - A plugin the account removes stays in other profiles until removed there.
+- Connectors added on claude.ai cannot be shared this way: their sign-in is held by claude.ai,
+  not in the profile folder. Setup only lists, per profile, which ones `claude mcp list` shows,
+  so the user can connect the missing ones by hand.

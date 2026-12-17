@@ -1,5 +1,6 @@
 import * as path from "node:path";
 import { realClaudeCli } from "../../claude/cli";
+import { connectorsByProfile, realMcpLister } from "../../claude/connectors";
 import * as ops from "../../claude/ops";
 import { listSessions, sessionDetail } from "../../claude/sessions";
 import { accountOf, setupMatrix } from "../../claude/setup";
@@ -190,6 +191,10 @@ export const methods: RpcModule["methods"] = {
     );
     return setupMatrix(ctx);
   },
+
+  "claude.setup.connectors": async (): Promise<Result<"claude.setup.connectors">> => ({
+    profiles: await connectorsByProfile(storeHome(), realMcpLister()),
+  }),
 
   "claude.backups.restore": (raw, call): Result<"claude.backups.restore"> => {
     const id = params.string(params.object(raw), "id");

@@ -128,6 +128,17 @@ fn reveal(app: AppHandle, path: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// claude.ai's connectors page. Fixed here, so the page cannot ask the shell to open
+/// anything else through this command.
+const CONNECTORS_PAGE: &str = "https://claude.ai/settings/connectors";
+
+#[tauri::command]
+fn open_connectors_page(app: AppHandle) -> Result<(), String> {
+    app.opener()
+        .open_url(CONNECTORS_PAGE, None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn show_main_window(app: AppHandle) {
     show_main(&app);
@@ -542,6 +553,7 @@ pub fn run() {
             open_terminal,
             terminals,
             reveal,
+            open_connectors_page,
             show_main_window,
             quit_app,
             shell_settings,

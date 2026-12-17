@@ -136,6 +136,19 @@ export interface SetupMatrixView {
   skippedPlugins: { id: string; reason: string }[];
 }
 
+/** One claude.ai connector of a profile, as `claude mcp list` reports it. */
+export interface ConnectorView {
+  name: string;
+  state: "connected" | "needs-auth" | "failed" | "other";
+}
+
+export interface ProfileConnectorsView {
+  profile: string;
+  /** null when the check could not run for this profile; `error` says why. */
+  connectors: ConnectorView[] | null;
+  error?: string;
+}
+
 /** A label the user gave a profile, and the account it is signed in to (decision 0007). */
 export interface ProfileExtraView {
   name: string;
@@ -224,6 +237,11 @@ export interface Methods {
   "claude.setup.toggle": {
     params: { profile: string; item: string; share: boolean };
     result: SetupMatrixView;
+  };
+  /** Each profile's claude.ai connectors; slow, since Claude Code checks each server. */
+  "claude.setup.connectors": {
+    params: Record<string, never>;
+    result: { profiles: ProfileConnectorsView[] };
   };
   "strucview.tree": { params: StrucviewParams; result: TreeView };
   "usage.list": { params: Record<string, never>; result: { usage: UsageView[] } };
