@@ -2,7 +2,7 @@ import { FolderOpen, GitBranch, Search } from "lucide-react";
 import { useState } from "react";
 import { cableFor } from "@/lib/cables";
 import { ago, bytes, folder } from "@/lib/format";
-import { openTerminal, reveal } from "@/lib/os";
+import { continueArgs, openTerminal, reveal } from "@/lib/os";
 import { useProfiles, useRpc, useSettled } from "@/lib/queries";
 import { Button, Failure, Loading, Notice, PageHeader } from "@/shell/ui";
 
@@ -200,7 +200,7 @@ export function Conversations() {
                         configDir: p.dir,
                         isDefault: p.default,
                         cwd: current.cwd,
-                        args: ["--resume", current.id, "--fork-session"],
+                        args: continueArgs(current),
                       })
                     }
                   >

@@ -2,9 +2,10 @@ import { Link } from "@tanstack/react-router";
 import { MoreHorizontal, Plus, TerminalSquare } from "lucide-react";
 import { cableFor } from "@/lib/cables";
 import { ago, clock, folder } from "@/lib/format";
-import { openTerminal } from "@/lib/os";
+import { continueArgs, openTerminal } from "@/lib/os";
 import type { UsageView } from "@/lib/planned";
 import { useProfiles, useRpc } from "@/lib/queries";
+import { OpenMenu } from "@/shell/OpenMenu";
 import { useUi } from "@/shell/store";
 import { Button, Failure, Loading, Notice, PageHeader } from "@/shell/ui";
 import { LimitMeter, PendingLink, ProfileName, type ProfileRow, usageSource } from "./parts";
@@ -44,19 +45,12 @@ function Strip({
       <div className="mt-auto flex items-center justify-between gap-2 border-t border-line pt-3">
         <PendingLink count={pending} />
         <div className="flex gap-1">
-          <Button
-            size="sm"
-            onClick={() =>
-              openTerminal({
-                profile: profile.name,
-                configDir: profile.dir,
-                isDefault: profile.default,
-              })
-            }
-          >
-            <TerminalSquare size={14} aria-hidden />
-            Open
-          </Button>
+          <OpenMenu profile={profile}>
+            <Button size="sm" aria-label={`Open ${profile.name}`}>
+              <TerminalSquare size={14} aria-hidden />
+              Open
+            </Button>
+          </OpenMenu>
           <Button size="sm" variant="quiet" aria-label={`More for ${profile.name}`}>
             <MoreHorizontal size={15} />
           </Button>
@@ -137,7 +131,7 @@ export function Overview() {
                   configDir: roomProfile.dir,
                   isDefault: roomProfile.default,
                   cwd: last?.cwd,
-                  args: last ? ["--resume", last.id, "--fork-session"] : [],
+                  args: last ? continueArgs(last) : [],
                 })
               }
             >

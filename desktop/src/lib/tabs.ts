@@ -228,6 +228,8 @@ export async function attach(key: string, container: HTMLElement): Promise<() =>
       monoFontReady(),
     ]);
     if (sessions.has(key)) return attach(key, container);
+    // Closed while the terminal code or the font was loading: start nothing.
+    if (!useTabs.getState().tabs.some((t) => t.key === key)) return () => {};
     const host = document.createElement("div");
     host.className = "h-full w-full";
     const term = new Terminal({

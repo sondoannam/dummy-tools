@@ -4,6 +4,7 @@ import { type FormEvent, useState } from "react";
 import { cableFor } from "@/lib/cables";
 import { openTerminal } from "@/lib/os";
 import { useProfiles, useRpc, useRpcAction } from "@/lib/queries";
+import { OpenMenu } from "@/shell/OpenMenu";
 import { useUi } from "@/shell/store";
 import { Button, Failure, Loading, PageHeader } from "@/shell/ui";
 import { PendingLink, ProfileName, type ProfileRow } from "./parts";
@@ -221,15 +222,24 @@ export function Profiles() {
                   </div>
                 </div>
                 <div className="flex gap-1.5">
-                  <Button
-                    size="sm"
-                    onClick={() =>
-                      openTerminal({ profile: p.name, configDir: p.dir, isDefault: p.default })
-                    }
-                  >
-                    <LogIn size={14} aria-hidden />
-                    {s?.loggedIn ? "Open" : "Sign in"}
-                  </Button>
+                  {s?.loggedIn ? (
+                    <OpenMenu profile={p}>
+                      <Button size="sm" aria-label={`Open ${p.name}`}>
+                        <LogIn size={14} aria-hidden />
+                        Open
+                      </Button>
+                    </OpenMenu>
+                  ) : (
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        openTerminal({ profile: p.name, configDir: p.dir, isDefault: p.default })
+                      }
+                    >
+                      <LogIn size={14} aria-hidden />
+                      Sign in
+                    </Button>
+                  )}
                   <Button
                     size="sm"
                     variant="quiet"

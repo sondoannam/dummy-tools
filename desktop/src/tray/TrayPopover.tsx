@@ -2,10 +2,11 @@ import { Check, Copy, LoaderCircle, SquareTerminal } from "lucide-react";
 import { useState } from "react";
 import { cableFor } from "@/lib/cables";
 import { ago, clock } from "@/lib/format";
-import { copyText, openTerminal } from "@/lib/os";
+import { continueArgs, copyText, openTerminal } from "@/lib/os";
 import { useProfiles, useRpc } from "@/lib/queries";
 import { rpc } from "@/lib/rpc";
 import { quitApp } from "@/lib/shell";
+import { OpenMenu } from "@/shell/OpenMenu";
 import { useUi } from "@/shell/store";
 import { Button, Meter } from "@/shell/ui";
 
@@ -46,17 +47,16 @@ export function TrayPopover({ onOpenApp }: { onOpenApp?: () => void }) {
                 <span
                   className={`flex gap-0.5 ${u?.fiveHour?.resets && five !== null && five >= 75 ? "" : "ml-auto"}`}
                 >
-                  <button
-                    type="button"
-                    title={`Open Claude Code with ${p.name}`}
-                    aria-label={`Open Claude Code with ${p.name}`}
-                    className="grid size-6 place-items-center rounded text-ink-3 hover:bg-raised hover:text-ink"
-                    onClick={() =>
-                      openTerminal({ profile: p.name, configDir: p.dir, isDefault: p.default })
-                    }
-                  >
-                    <SquareTerminal size={14} aria-hidden />
-                  </button>
+                  <OpenMenu profile={p}>
+                    <button
+                      type="button"
+                      title={`Open Claude Code with ${p.name}`}
+                      aria-label={`Open Claude Code with ${p.name}`}
+                      className="grid size-6 place-items-center rounded text-ink-3 hover:bg-raised hover:text-ink"
+                    >
+                      <SquareTerminal size={14} aria-hidden />
+                    </button>
+                  </OpenMenu>
                   <CopyShellLine name={p.name} />
                 </span>
               </div>
@@ -96,7 +96,7 @@ export function TrayPopover({ onOpenApp }: { onOpenApp?: () => void }) {
                   configDir: roomProfile.dir,
                   isDefault: roomProfile.default,
                   cwd: last.cwd,
-                  args: ["--resume", last.id, "--fork-session"],
+                  args: continueArgs(last),
                 })
               }
             >
