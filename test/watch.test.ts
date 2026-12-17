@@ -30,8 +30,8 @@ async function waitFor(areas: ChangeArea[], area: ChangeArea): Promise<void> {
   }
 }
 
-// Each test waits up to WAIT_MS for a change, so give it room past that.
-describe("watchClaude", { timeout: WAIT_MS * 2 }, () => {
+// A test waits for up to three changes, each up to WAIT_MS, so give it room past that.
+describe("watchClaude", { timeout: WAIT_MS * 4 }, () => {
   it("tells which area changed, once per burst, and writes nothing", async () => {
     const home = path.join(root, "store");
     const profile = path.join(root, ".claude-alt");

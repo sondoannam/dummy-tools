@@ -394,6 +394,7 @@ function Connectors({ profiles }: { profiles: string[] }) {
   const names = [
     ...new Set((result ?? []).flatMap((r) => (r.connectors ?? []).map((c) => c.name))),
   ].sort((a, b) => a.localeCompare(b));
+  const failed = (result ?? []).filter((r) => !r.connectors);
   const missing = names.reduce(
     (n, name) =>
       n +
@@ -430,15 +431,30 @@ function Connectors({ profiles }: { profiles: string[] }) {
         </p>
       )}
       {check.error && <p className="mt-2 text-[13px] text-hot">{String(check.error)}</p>}
-      {result && names.length === 0 && (
-        <p className="mt-3 text-[13px] text-ink-2">No account has a claude.ai connector yet.</p>
+      {failed.length > 0 && (
+        <ul className="mt-3 text-[13px] text-hot">
+          {failed.map((r) => (
+            <li key={r.profile}>
+              Could not check {r.profile}: {r.error ?? "unknown error"}
+            </li>
+          ))}
+        </ul>
+      )}
+      {result && names.length === 0 && failed.length < result.length && (
+        <p className="mt-3 text-[13px] text-ink-2">
+          {failed.length === 0
+            ? "No account has a claude.ai connector yet."
+            : "None of the accounts checked has a claude.ai connector yet."}
+        </p>
       )}
       {result && names.length > 0 && (
         <>
           <p className="mt-3 text-[13px] text-ink-2">
-            {missing === 0
-              ? "Every account has the same connectors."
-              : `${missing} ${missing === 1 ? "connector is" : "connectors are"} missing across your accounts.`}
+            {missing > 0
+              ? `${missing} ${missing === 1 ? "connector is" : "connectors are"} missing across your accounts.`
+              : failed.length === 0
+                ? "Every account has the same connectors."
+                : "Every account checked has the same connectors."}
           </p>
           <div className="mt-2 overflow-x-auto scrollbar-thin">
             <table className="w-full border-collapse text-[13px]">

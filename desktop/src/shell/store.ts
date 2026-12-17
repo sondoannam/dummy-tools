@@ -205,16 +205,20 @@ export function applyGlass(): void {
   if (typeof document === "undefined") return;
   const { glass } = useUi.getState();
   const on = glassAvailable && glass && document.documentElement.dataset.theme !== "contrast";
-  if (on) document.documentElement.dataset.glass = "on";
+  // The page turns see-through only once the shell has put the glass behind it.
+  if (on && glassShown) document.documentElement.dataset.glass = "on";
   else delete document.documentElement.dataset.glass;
   if (!glassAvailable || on === glassShown) return;
-  glassShown = on;
+  glassShown = null;
   void (async () => {
     try {
       const { invoke } = await import("@tauri-apps/api/core");
       await invoke("set_glass", { on });
+      glassShown = on;
+      if (on) applyGlass();
     } catch {
-      // An older shell without glass keeps solid colours.
+      // An older shell without glass keeps solid colours; the next change tries again.
+      glassShown = false;
       delete document.documentElement.dataset.glass;
     }
   })();

@@ -37,8 +37,8 @@ describe("glass", () => {
     expect(glassAvailable).toBe(true);
 
     applyTheme("dark");
-    expect(shown()).toBe(true);
     await vi.waitFor(() => expect(lastGlass()).toEqual({ on: true }));
+    await vi.waitFor(() => expect(shown()).toBe(true));
 
     applyTheme("contrast");
     expect(shown()).toBe(false);
@@ -51,6 +51,22 @@ describe("glass", () => {
     await vi.waitFor(() => expect(lastGlass()).toEqual({ on: false }));
 
     useUi.getState().setGlass(true);
-    expect(shown()).toBe(true);
+    await vi.waitFor(() => expect(shown()).toBe(true));
+  });
+
+  it("stays solid when the shell cannot put glass behind the window, and tries again later", async () => {
+    const { applyTheme } = await import("@/shell/store");
+    applyTheme("contrast");
+    await vi.waitFor(() => expect(lastGlass()).toEqual({ on: false }));
+
+    core.invoke.mockRejectedValueOnce(new Error("no glass here"));
+    const before = core.invoke.mock.calls.length;
+    applyTheme("dark");
+    await vi.waitFor(() => expect(core.invoke.mock.calls.length).toBe(before + 1));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(shown()).toBe(false);
+
+    applyTheme("light");
+    await vi.waitFor(() => expect(shown()).toBe(true));
   });
 });

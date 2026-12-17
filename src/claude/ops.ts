@@ -309,9 +309,14 @@ export function accountPluginNames(profileDir: string): Set<string> {
     }
     for (const e of entries) {
       if (!e.isDirectory()) continue;
-      const manifest = readJson<Json>(
-        path.join(root, account, e.name, ".claude-plugin", "plugin.json"),
-      );
+      let manifest: Json | undefined;
+      try {
+        manifest = readJson<Json>(
+          path.join(root, account, e.name, ".claude-plugin", "plugin.json"),
+        );
+      } catch {
+        // A half-written or broken manifest: fall back to the folder's name.
+      }
       names.add(typeof manifest?.name === "string" ? manifest.name : e.name);
     }
   }
