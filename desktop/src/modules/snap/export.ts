@@ -2,6 +2,7 @@ import monoLatin400 from "@fontsource/atkinson-hyperlegible-mono/files/atkinson-
 import monoLatin700 from "@fontsource/atkinson-hyperlegible-mono/files/atkinson-hyperlegible-mono-latin-700-normal.woff2?url";
 import monoExt400 from "@fontsource/atkinson-hyperlegible-mono/files/atkinson-hyperlegible-mono-latin-ext-400-normal.woff2?url";
 import monoExt700 from "@fontsource/atkinson-hyperlegible-mono/files/atkinson-hyperlegible-mono-latin-ext-700-normal.woff2?url";
+import { inTauri } from "@/lib/rpc";
 import { FONT_FAMILY } from "./render";
 
 /**
@@ -65,6 +66,28 @@ export async function toPng(svg: string, width: number, height: number, scale = 
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+/**
+ * Saves the picture. The app asks where in the system's Save dialog and answers the saved
+ * path, or null when cancelled; the browser downloads it and answers the file name.
+ */
+export async function savePicture(blob: Blob, name: string): Promise<string | null> {
+  if (!inTauri()) {
+    download(blob, name);
+    return name;
+  }
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<string | null>("save_picture", { name, base64: await toBase64(blob) });
+}
+
+function toBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ""));
+    reader.onerror = () => reject(reader.error ?? new Error("Could not read the picture"));
+    reader.readAsDataURL(blob);
+  });
 }
 
 export function download(blob: Blob, name: string) {

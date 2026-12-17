@@ -18,7 +18,7 @@ import { ResizeHandle, usePane } from "@/shell/panes";
 import { useUi } from "@/shell/store";
 import { Button, PageHeader } from "@/shell/ui";
 import { BACKGROUNDS, thumbnail } from "./backgrounds";
-import { copyPng, download, embeddedFontCss, monoMeasurer, toPng } from "./export";
+import { copyPng, embeddedFontCss, monoMeasurer, savePicture, toPng } from "./export";
 import {
   type CodeLang,
   detectLang,
@@ -232,11 +232,22 @@ export function Snap() {
     }
   };
 
-  const savePng = async () => download(await pngOf(), fileName("png"));
-  const saveSvg = async () => {
-    const r = await draw(true, "snap");
-    download(new Blob([r.svg], { type: "image/svg+xml" }), fileName("svg"));
+  const save = async (make: () => Promise<Blob>, name: string) => {
+    try {
+      const where = await savePicture(await make(), name);
+      if (where && inTauri()) toast(`Saved ${where.split(/[\\/]/).pop()}`);
+    } catch (error) {
+      toast(
+        `Could not save the picture: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   };
+  const savePng = () => save(pngOf, fileName("png"));
+  const saveSvg = () =>
+    save(async () => {
+      const r = await draw(true, "snap");
+      return new Blob([r.svg], { type: "image/svg+xml" });
+    }, fileName("svg"));
 
   const segment = (on: boolean) =>
     `h-8 flex-1 px-2 ${on ? "bg-ink text-pane font-semibold" : "text-ink-2 hover:bg-hover"}`;
@@ -474,13 +485,10 @@ export function Snap() {
                         <ImagePlus size={14} aria-hidden />
                         Choose image
                       </Button>
-                      {/* The shell command that reads the wallpaper comes with the app build. */}
-                      {inTauri() ? null : (
-                        <Button size="sm" onClick={() => applyPhoto(wallpaper)}>
-                          <Monitor size={14} aria-hidden />
-                          Use my wallpaper
-                        </Button>
-                      )}
+                      <Button size="sm" onClick={() => applyPhoto(wallpaper)}>
+                        <Monitor size={14} aria-hidden />
+                        Use my wallpaper
+                      </Button>
                     </div>
                     <p className="text-[12.5px] text-ink-3">
                       {photo

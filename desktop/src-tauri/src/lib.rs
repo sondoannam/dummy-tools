@@ -5,6 +5,7 @@
 //! show a file, and run the menu bar popover.
 
 mod env;
+mod picture;
 mod pty;
 mod shell;
 mod sidecar;
@@ -74,6 +75,24 @@ fn pty_resize(id: u32, cols: u16, rows: u16, ptys: State<'_, Arc<Ptys>>) -> Resu
 #[tauri::command]
 fn pty_kill(id: u32, ptys: State<'_, Arc<Ptys>>) {
     ptys.kill(id);
+}
+
+/// Snap's "Use my wallpaper": the desktop picture's bytes.
+#[tauri::command]
+async fn desktop_wallpaper() -> Result<picture::Wallpaper, String> {
+    tauri::async_runtime::spawn_blocking(picture::wallpaper)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Snap's Save: the person picks the place in the system dialog; `None` when cancelled.
+#[tauri::command]
+async fn save_picture(
+    app: AppHandle,
+    name: String,
+    base64: String,
+) -> Result<Option<String>, String> {
+    picture::save(app, name, base64).await
 }
 
 #[tauri::command]
@@ -455,7 +474,9 @@ pub fn run() {
             pty_resize,
             pty_kill,
             update_check,
-            update_install
+            update_install,
+            desktop_wallpaper,
+            save_picture
         ])
         .build(context)
         .expect("error while building the dummie app");
