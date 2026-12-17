@@ -28,8 +28,8 @@ Nobody bumps versions, writes the changelog or pushes tags by hand.
 
 The desktop app in `desktop/` is a second release-please package with its own
 version (`desktop/package.json`, `tauri.conf.json` and `Cargo.toml` move together)
-and its own tags, `desktop-vX.Y.Z`. Commits that touch only `desktop/` do not
-release the CLI, and the CLI's own commits do not release the app. While both have
+and its own tags, `desktop-vX.Y.Z`. Commits that touch only `desktop/` and
+`.github/` (such as the app's own workflows) do not release the CLI, and the CLI's own commits do not release the app. While both have
 changes, the one release pull request (then titled `chore: release main`) carries
 both. When the app's part is merged, `desktop-release.yml` builds the macOS
 universal `.dmg`, the Windows `.exe` and `.msi` and the Linux `.AppImage` and `.deb`,

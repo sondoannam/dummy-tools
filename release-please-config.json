@@ -8,7 +8,7 @@
     ".": {
       "release-type": "node",
       "package-name": "dummie-tools",
-      "exclude-paths": ["desktop"],
+      "exclude-paths": ["desktop", ".github"],
       "changelog-path": "CHANGELOG.md",
       "changelog-sections": [
         { "type": "feat", "section": "Features" },
