@@ -170,16 +170,20 @@ export function detectLang(code: string): CodeLang {
       /* not JSON */
     }
   }
-  if (/^#!.*\b(ba|z)?sh\b/.test(s) || /^\s*(\$ |npm |npx |git |cd |export [A-Z_]+=)/m.test(s))
+  if (/^#!.*\b(ba|z)?sh\b/.test(s) || /^[ \t]*(\$ |npm |npx |git |cd |export [A-Z_]+=)/m.test(s))
     return "shellscript";
   if (/\bfn\s+\w+\s*\(|\blet\s+mut\b|\bimpl\b|\buse\s+\w+::/.test(s)) return "rust";
-  if (/^\s*(def|class)\s+\w+.*:\s*$|^\s*(from\s+\S+\s+)?import\s+\w+(\s+as\s+\w+)?\s*$/m.test(s))
+  if (
+    /^[ \t]*(def|class)[ \t]+\w+.*:[ \t]*$|^[ \t]*(from[ \t]+\S+[ \t]+)?import[ \t]+\w+([ \t]+as[ \t]+\w+)?[ \t]*$/m.test(
+      s,
+    )
+  )
     return "python";
   if (/^package\s+\w+|\bfunc\s+(\(\w+\s+\*?\w+\)\s*)?\w+\(/m.test(s)) return "go";
-  if (/^\s*(SELECT|INSERT|UPDATE|DELETE|CREATE\s+TABLE|WITH)\b/im.test(s)) return "sql";
+  if (/^[ \t]*(SELECT|INSERT|UPDATE|DELETE|CREATE[ \t]+TABLE|WITH)\b/im.test(s)) return "sql";
   if (/^<(!doctype|html|div|head|body)/i.test(s)) return "html";
   if (/^[\w-]+:\s*(\S.*)?$/m.test(s) && !/[;{}()]/.test(s)) return "yaml";
-  if (/^#{1,6}\s|^\s*[-*]\s+\[[ x]\]/m.test(s) && !/[;{}]/.test(s)) return "markdown";
+  if (/^#{1,6}[ \t]|^[ \t]*[-*][ \t]+\[[ x]\]/m.test(s) && !/[;{}]/.test(s)) return "markdown";
   if (/^[.#]?[\w-]+\s*\{[^}]*:[^}]*\}/m.test(s) && !/=>|function|const /.test(s)) return "css";
   const jsx = /<[A-Z]\w*[\s/>]|<\/\w+>|return\s*\(\s*</.test(s);
   const ts =

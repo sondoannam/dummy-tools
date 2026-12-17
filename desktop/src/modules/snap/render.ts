@@ -207,8 +207,11 @@ export function wrap(
     row.push(c);
     const text = row.map((x) => x.ch).join("");
     if (row.length > 1 && measure(text) > room) {
-      const indent = text.length - text.trimStart().length;
-      const space = text.lastIndexOf(" ", text.length - 2);
+      // Count in code points, as `row` does, so an emoji before the space cannot shift the cut.
+      let indent = 0;
+      while (indent < row.length && /\s/.test(row[indent].ch)) indent++;
+      let space = row.length - 2;
+      while (space > indent && row[space].ch !== " ") space--;
       const cut = space > indent ? space + 1 : row.length - 1;
       rows.push(row.slice(0, cut));
       row = row.slice(cut);

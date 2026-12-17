@@ -68,6 +68,22 @@ describe("snap", () => {
     expect(rows.map((r) => r.map((t) => t.content).join(""))).toEqual(["alpha beta ", "gamma"]);
   });
 
+  it("wraps at the right space when emoji come before it", () => {
+    const text = "😀😀😀😀 aaa";
+    const rows = wrap([{ content: text, color: "#fff", offset: 0 }], 99, measure);
+    const lines = rows.map((r) => r.map((t) => t.content).join(""));
+    expect(lines.join("")).toBe(text);
+    expect(lines).toEqual(["😀😀😀😀 ", "aaa"]);
+    for (const l of lines) expect(measure(l)).toBeLessThanOrEqual(99);
+  });
+
+  it("detects languages quickly on many blank lines", () => {
+    const code = `hello\n${"\n".repeat(16000)}world`;
+    const start = performance.now();
+    expect(detectLang(code)).toBe("text");
+    expect(performance.now() - start).toBeLessThan(250);
+  });
+
   it("keeps a fixed size, wrapping and cutting what does not fit", async () => {
     const long = Array.from(
       { length: 80 },

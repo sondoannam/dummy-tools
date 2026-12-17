@@ -95,16 +95,25 @@ async fn save_picture(
     picture::save(app, name, base64).await
 }
 
-/// Snap's "Paste your clipboard": the clipboard's text, empty when there is none.
+/// Snap's "Paste your clipboard": the clipboard's text, empty when there is none. Only the
+/// main window may ask, and the read runs off the main thread: on Linux, reading text the
+/// app's own webview copied can wait on the main thread and freeze the app.
 #[tauri::command]
-fn clipboard_text(app: AppHandle) -> String {
-    picture::clipboard_text(&app)
+async fn clipboard_text(app: AppHandle, window: tauri::Window) -> Result<String, String> {
+    if window.label() != "main" {
+        return Err("Only the main window reads the clipboard.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || picture::clipboard_text(&app))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// Snap's "Copy image": a PNG onto the clipboard.
 #[tauri::command]
 async fn copy_picture(app: AppHandle, base64: String) -> Result<(), String> {
-    picture::copy_png(&app, &base64)
+    tauri::async_runtime::spawn_blocking(move || picture::copy_png(&app, &base64))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

@@ -76,7 +76,7 @@ pub async fn save(app: AppHandle, name: String, base64: String) -> Result<Option
     let path = chosen
         .into_path()
         .map_err(|_| "That place cannot be saved to.".to_string())?;
-    std::fs::write(&path, bytes).map_err(|e| format!("The picture could not be saved: {e}"))?;
+    write_replacing(&path, &bytes).map_err(|e| format!("The picture could not be saved: {e}"))?;
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
@@ -95,6 +95,21 @@ pub fn copy_png(app: &AppHandle, base64: &str) -> Result<(), String> {
     app.clipboard()
         .write_image(&image)
         .map_err(|e| format!("The picture could not be copied: {e}"))
+}
+
+/// Write beside the destination first and move it into place, so a failed write leaves a
+/// file being replaced as it was.
+fn write_replacing(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy())
+        .unwrap_or_default();
+    let part = path.with_file_name(format!(".{name}.snap-part"));
+    let result = std::fs::write(&part, bytes).and_then(|()| std::fs::rename(&part, path));
+    if result.is_err() {
+        let _ = std::fs::remove_file(&part);
+    }
+    result
 }
 
 fn wallpaper_path() -> Result<PathBuf, String> {
@@ -182,9 +197,10 @@ fn parse_reg(out: &str) -> Option<String> {
     })
 }
 
-/// `'file:///home/me/Pictures/a%20b.jpg'` becomes `/home/me/Pictures/a b.jpg`.
+/// `'file:///home/me/Pictures/a%20b.jpg'` becomes `/home/me/Pictures/a b.jpg`. GLib quotes
+/// with `"` instead when the value holds an apostrophe.
 fn parse_gsettings(out: &str) -> Option<String> {
-    let value = out.trim().trim_matches('\'');
+    let value = out.trim().trim_matches(|c| c == '\'' || c == '"');
     let path = value.strip_prefix("file://").unwrap_or(value);
     non_empty(path).map(percent_decode)
 }
@@ -269,11 +285,28 @@ mod tests {
         );
         assert_eq!(parse_gsettings("''\n"), None);
         assert_eq!(
+            parse_gsettings("\"file:///home/me/Pictures/Bob's.jpg\"\n").as_deref(),
+            Some("/home/me/Pictures/Bob's.jpg")
+        );
+        assert_eq!(
             parse_gsettings("'/plain/path.png'").as_deref(),
             Some("/plain/path.png")
         );
         assert_eq!(percent_decode("100%"), "100%");
         assert_eq!(percent_decode("%zz"), "%zz");
+    }
+
+    #[test]
+    fn replaces_a_file_whole() {
+        let dir = std::env::temp_dir().join(format!("snap-save-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("old pic.png");
+        std::fs::write(&file, b"old").unwrap();
+        write_replacing(&file, b"new picture").unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"new picture");
+        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().collect();
+        assert_eq!(left.len(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

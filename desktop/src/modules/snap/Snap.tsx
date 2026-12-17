@@ -131,8 +131,7 @@ export function Snap() {
   // ⌘V anywhere on the screen pastes into the editor when it is empty or not focused.
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target?.closest("input, textarea, [contenteditable]")) return;
+      if (editable(e.target)) return;
       const text = e.clipboardData?.getData("text/plain");
       if (text) {
         e.preventDefault();
@@ -161,11 +160,28 @@ export function Snap() {
     setSample(true);
   };
 
+  // Each photo import takes a ticket; choosing another background or another photo, or leaving
+  // the screen, makes an import still on its way stale, so it cannot take the background back.
+  const photoTicket = useRef(0);
+  useEffect(() => {
+    if (look.background !== "photo") photoTicket.current++;
+  }, [look.background]);
+  useEffect(
+    () => () => {
+      photoTicket.current++;
+    },
+    [],
+  );
+
   const applyPhoto = async (get: () => Promise<Photo>) => {
+    const ticket = ++photoTicket.current;
     try {
-      setPhoto(await get());
+      const next = await get();
+      if (ticket !== photoTicket.current) return;
+      setPhoto(next);
       setLook({ background: "photo", padding: look.padding || 64 });
     } catch (error) {
+      if (ticket !== photoTicket.current) return;
       toast(
         `Could not use that picture: ${error instanceof Error ? error.message : String(error)}`,
       );
@@ -174,7 +190,10 @@ export function Snap() {
 
   const drop = {
     onDragOver: (e: DragEvent) => {
-      if (![...e.dataTransfer.types].some((t) => t === "Files" || t === "text/plain")) return;
+      const types = [...e.dataTransfer.types];
+      // Text dragged within the editor or a field is that field's own move.
+      if (!types.includes("Files") && editable(e.target)) return;
+      if (!types.some((t) => t === "Files" || t === "text/plain")) return;
       e.preventDefault();
       setDropping(true);
     },
@@ -182,13 +201,15 @@ export function Snap() {
       if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
     },
     onDrop: (e: DragEvent) => {
-      e.preventDefault();
       setDropping(false);
       const file = [...e.dataTransfer.files].find((f) => f.type.startsWith("image/"));
       if (file) {
+        e.preventDefault();
         applyPhoto(() => photoFromFile(file, file.name));
         return;
       }
+      if (editable(e.target)) return;
+      e.preventDefault();
       const text = e.dataTransfer.getData("text/plain");
       if (text) take(text);
     },
@@ -853,4 +874,8 @@ function Slider({
       />
     </label>
   );
+}
+
+function editable(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest("input, textarea, [contenteditable]") !== null;
 }
