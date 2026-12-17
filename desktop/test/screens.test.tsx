@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { useTabs } from "@/lib/tabs";
 import { makeRouter } from "@/router";
 import { useUi } from "@/shell/store";
 
@@ -97,6 +98,21 @@ describe("screens against the fixtures", () => {
     fireEvent.change(screen.getByLabelText("Search conversations"), { target: { value: "astro" } });
     await waitFor(() => expect(within(list).getAllByRole("button").length).toBe(1));
     expect(await screen.findByText("1 conversations match")).toBeTruthy();
+  });
+
+  it("continue a copy in another profile resumes the transcript by its path", async () => {
+    show("/conversations");
+    const list = await screen.findByRole("list", { name: "Conversations" });
+    fireEvent.click(within(list).getAllByRole("button")[0]);
+    const [copy] = await screen.findAllByRole("button", { name: /^Continue a copy in / });
+    fireEvent.click(copy);
+    await waitFor(() => expect(useTabs.getState().tabs.length).toBeGreaterThan(0));
+    const args = useTabs.getState().tabs.at(-1)?.args ?? [];
+    // Claude Code finds an id only in its own profile; another profile needs the file.
+    expect(args[0]).toBe("--resume");
+    expect(args[1]).toMatch(/\.jsonl$/);
+    expect(args[2]).toBe("--fork-session");
+    for (const t of useTabs.getState().tabs) useTabs.getState().close(t.key);
   });
 
   it("profiles can be added and removed", async () => {
@@ -322,6 +338,29 @@ describe("screens against the fixtures", () => {
     expect(useUi.getState().appIcon).toBe("badge");
     expect(localStorage.getItem("dummie.appIcon")).toBe("badge");
     useUi.setState({ appIcon: "marker" });
+  });
+
+  it("open asks which folder, with the recent ones first", async () => {
+    localStorage.setItem(
+      "dummie.recentFolders",
+      JSON.stringify(["/Users/son/code/dummy-tools", "/Users/son/notes"]),
+    );
+    show("/profiles");
+    const [trigger] = await screen.findAllByRole("button", { name: /^Open \w+$/ });
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    const menu = await screen.findByRole("menu");
+    const items = within(menu)
+      .getAllByRole("menuitem")
+      .map((i) => i.textContent);
+    expect(items).toEqual(["dummy-tools~/code/dummy-tools", "notes~/notes", "Home folder"]);
+    fireEvent.click(within(menu).getByRole("menuitem", { name: /^notes/ }));
+    await waitFor(() => expect(useTabs.getState().tabs.at(-1)?.cwd).toBe("/Users/son/notes"));
+    expect(JSON.parse(localStorage.getItem("dummie.recentFolders") ?? "[]")).toEqual([
+      "/Users/son/notes",
+      "/Users/son/code/dummy-tools",
+    ]);
+    localStorage.removeItem("dummie.recentFolders");
+    for (const t of useTabs.getState().tabs) useTabs.getState().close(t.key);
   });
 
   it("usage, backups, terminals, settings and the menu bar render", async () => {

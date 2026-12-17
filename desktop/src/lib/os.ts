@@ -1,4 +1,5 @@
 import { useUi } from "@/shell/store";
+import { rememberFolder } from "./folders";
 import { goTo, onSurface } from "./nav";
 import { inTauri } from "./rpc";
 import { useTabs } from "./tabs";
@@ -19,6 +20,15 @@ export interface TerminalRequest {
   args?: string[];
 }
 
+/**
+ * Claude Code arguments that carry on a conversation in another profile. Claude Code
+ * finds a conversation by id only in its own profile, so the transcript goes by its
+ * path; `--fork-session` copies it there and leaves the original alone (decision 0005).
+ */
+export function continueArgs(session: { file: string }): string[] {
+  return ["--resume", session.file, "--fork-session"];
+}
+
 /** The event the popover sends the main window to open a tab there. */
 export const OPEN_TAB_EVENT = "dummie://open-tab";
 
@@ -30,6 +40,7 @@ export async function openTerminal(
   req: TerminalRequest,
   options: { external?: boolean } = {},
 ): Promise<void> {
+  if (req.cwd) rememberFolder(req.cwd);
   const { terminal, toast, openIn } = useUi.getState();
   const claudePath = useUi.getState().claudePath.trim();
   if (openIn === "app" && !options.external) {
