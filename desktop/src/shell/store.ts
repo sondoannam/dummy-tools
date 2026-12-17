@@ -48,6 +48,9 @@ interface UiState {
   /** Look for a new release when the app starts, and twice a day after that. */
   autoUpdate: boolean;
   setAutoUpdate: (on: boolean) => void;
+  /** Glass behind the sidebar and the menu bar popover (macOS). Off in High contrast. */
+  glass: boolean;
+  setGlass: (on: boolean) => void;
   /** The welcome tour. It opens by itself the first time the app starts. */
   welcomeOpen: boolean;
   setWelcomeOpen: (open: boolean) => void;
@@ -123,6 +126,12 @@ export const useUi = create<UiState>((set) => ({
     save("autoUpdate", autoUpdate ? "on" : "off");
     set({ autoUpdate });
   },
+  glass: load("glass") !== "off",
+  setGlass: (glass) => {
+    save("glass", glass ? "on" : "off");
+    set({ glass });
+    applyGlass();
+  },
   welcomeOpen:
     typeof window !== "undefined" && "__TAURI_INTERNALS__" in window && load("welcomed") !== "yes",
   setWelcomeOpen: (welcomeOpen) => {
@@ -154,6 +163,7 @@ export function applyTheme(theme: Theme): () => void {
     const mode = THEMES.find((t) => t.id === name)?.mode ?? "light";
     document.documentElement.dataset.theme = name;
     document.documentElement.dataset.mode = mode;
+    applyGlass();
   };
   set();
   media.addEventListener("change", set);
@@ -177,12 +187,49 @@ async function nativeTheme(mode: "light" | "dark" | null): Promise<void> {
   }
 }
 
+/** Glass works only in the macOS app, where the windows are see-through. */
+export const glassAvailable =
+  typeof window !== "undefined" &&
+  "__TAURI_INTERNALS__" in window &&
+  /Mac/.test(navigator.platform);
+
+let glassShown: boolean | null = null;
+
+/**
+ * Show or hide the glass behind the page. The page marks <html> with `data-glass`, which
+ * lets the sidebar and the popover see through, and the shell puts the native glass
+ * (Liquid Glass on macOS 26, vibrancy before that) behind the window. High contrast
+ * keeps solid colours.
+ */
+export function applyGlass(): void {
+  if (typeof document === "undefined") return;
+  const { glass } = useUi.getState();
+  const on = glassAvailable && glass && document.documentElement.dataset.theme !== "contrast";
+  if (on) document.documentElement.dataset.glass = "on";
+  else delete document.documentElement.dataset.glass;
+  if (!glassAvailable || on === glassShown) return;
+  glassShown = on;
+  void (async () => {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("set_glass", { on });
+    } catch {
+      // An older shell without glass keeps solid colours.
+      delete document.documentElement.dataset.glass;
+    }
+  })();
+}
+
 // The main window and the menu bar popover are separate pages: keep their themes in step.
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (event) => {
     if (event.key === "dummie.theme" && isTheme(event.newValue)) {
       useUi.setState({ theme: event.newValue });
       applyTheme(event.newValue);
+    }
+    if (event.key === "dummie.glass") {
+      useUi.setState({ glass: event.newValue !== "off" });
+      applyGlass();
     }
     if (event.key === "dummie.warnAt" && Number(event.newValue)) {
       useUi.setState({ warnAt: Number(event.newValue) });

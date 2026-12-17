@@ -196,8 +196,20 @@ function seedItems(): SetupItem[] {
       note: "from claude-plugins-official",
       cells: all("shared", "shared", "missing"),
     },
+    {
+      id: "plugins/engineering@dummie-account",
+      group: "Plugins",
+      name: "engineering",
+      note: "from the Claude account",
+      cells: all("shared", "missing", "missing"),
+    },
   ];
 }
+
+const SKIPPED_PLUGINS = [
+  { id: "pyright-lsp@claude-plugins-official", reason: "turned off in this profile" },
+  { id: "team-tools@acme", reason: "installed for one project only (project scope)" },
+];
 
 function seedBackups(): BackupView[] {
   return [
@@ -593,12 +605,17 @@ export function fixtureBridge(): Bridge {
     "claude.setup.matrix": () => ({
       items: state.items,
       captured: { at: at(-3 * HOUR), from: "main" },
+      skippedPlugins: SKIPPED_PLUGINS,
     }),
     "claude.setup.toggle": (p) => {
       const item = state.items.find((i) => i.id === p.item);
       if (!item) throw new RpcFailure(ErrorCode.NotFound, "No such item in the setup");
       item.cells[String(p.profile)] = p.share ? "differs" : "local";
-      return { items: state.items, captured: { at: at(-3 * HOUR), from: "main" } };
+      return {
+        items: state.items,
+        captured: { at: at(-3 * HOUR), from: "main" },
+        skippedPlugins: SKIPPED_PLUGINS,
+      };
     },
     "strucview.tree": (p) =>
       treeView(p as { level?: number | "all"; dirsOnly?: boolean; format?: string }),

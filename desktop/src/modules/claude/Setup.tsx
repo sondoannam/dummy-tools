@@ -63,8 +63,9 @@ function HowItWorks({ source }: { source: string }) {
           <li>
             <p className="font-semibold">1. Capture</p>
             <p className="text-[13px] text-ink-2">
-              Copies the skills, agents, settings and MCP servers of {source} into one shared copy.
-              Capture again after you change them there.
+              Copies the skills, agents, settings, MCP servers and plugins of {source} into one
+              shared copy, plugins from your Claude account included. Capture again after you change
+              them there.
             </p>
           </li>
           <li>
@@ -315,7 +316,56 @@ export function Setup() {
             </ul>
           </Collapse>
         </section>
+
+        <LeftOut plugins={data.skippedPlugins ?? []} source={source} />
       </div>
     </div>
+  );
+}
+
+/** Plugins of the captured profile that Setup does not share, so nothing goes missing quietly. */
+function LeftOut({
+  plugins,
+  source,
+}: {
+  plugins: { id: string; reason: string }[];
+  source: string;
+}) {
+  const [open, setOpen] = useState(false);
+  if (plugins.length === 0) return null;
+  return (
+    <section aria-labelledby="left-out" className="rounded-xl border border-line">
+      <button
+        type="button"
+        id="left-out"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="flex w-full items-center justify-between px-4 py-3 text-left"
+      >
+        <span className="font-bold">Plugins of {source} that are not shared</span>
+        <span className="inline-flex items-center gap-2 text-ink-3">
+          {plugins.length}
+          <ChevronDown
+            size={16}
+            aria-hidden
+            className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+          />
+        </span>
+      </button>
+      <Collapse open={open}>
+        <ul className="border-t border-line px-4 py-2">
+          {plugins.map((p) => (
+            <li key={p.id} className="flex gap-3 py-1">
+              <span className="w-64 shrink-0 truncate font-mono text-[12.5px]">{p.id}</span>
+              <span className="text-ink-2">{p.reason}</span>
+            </li>
+          ))}
+          <li className="pt-2 pb-1 text-[12px] text-ink-3">
+            Turn a plugin on, or install it for your user rather than one project, then Capture
+            again to share it.
+          </li>
+        </ul>
+      </Collapse>
+    </section>
   );
 }

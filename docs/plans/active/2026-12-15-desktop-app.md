@@ -524,8 +524,15 @@ before the large claude module depends on them.
       (MIT) or a small wiggle; all of it off under Reduce Motion. Setup gets a folding
       "How Setup works" guide and a key that says what Apply does to each state.
       Buttons show a spinner while their action runs: a `busy` prop, or on their own
-      when the handler returns a promise, and a second press is ignored. Round 3:
-      macOS vibrancy and Liquid Glass behind a setting.
+      when the handler returns a promise, and a second press is ignored (PR #38,
+      merged). Round 3: on macOS both windows are see-through
+      (`tauri.macos.conf.json`, `macOSPrivateApi`) and `set_glass` puts
+      tauri-plugin-liquid-glass behind them: Liquid Glass on macOS 26, vibrancy
+      before. The page stays solid except the sidebar and the popover, which mix
+      their colour with transparency while `data-glass` is on. A Settings switch,
+      on by default; High contrast keeps solid colours. The same round shares the
+      Claude account's plugins (decision 0008) and lists the plugins capture leaves
+      out.
 
 ## Decisions
 

@@ -59,6 +59,16 @@ describe("screens against the fixtures", () => {
     expect(localStorage.getItem("dummie.setupHelp")).toBe("closed");
   });
 
+  it("setup shares account plugins and says which plugins it leaves out", async () => {
+    show("/setup");
+    expect(await screen.findByText("engineering")).toBeTruthy();
+    expect(screen.getByText("from the Claude account")).toBeTruthy();
+    const leftOut = await screen.findByRole("button", { name: /that are not shared/ });
+    fireEvent.click(leftOut);
+    expect(await screen.findByText("pyright-lsp@claude-plugins-official")).toBeTruthy();
+    expect(screen.getByText("turned off in this profile")).toBeTruthy();
+  });
+
   it("the sidebar links carry their icons", async () => {
     show("/");
     const nav = await screen.findByRole("link", { name: /Setup/ });

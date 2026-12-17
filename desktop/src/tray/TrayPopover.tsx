@@ -24,7 +24,7 @@ export function TrayPopover({ onOpenApp }: { onOpenApp?: () => void }) {
   );
 
   return (
-    <div className="w-[340px] overflow-hidden rounded-xl border border-line-strong bg-pane text-[13px] shadow-[0_16px_40px_rgba(0,0,0,0.22)]">
+    <div className="glass-popover w-[340px] overflow-hidden rounded-xl border border-line-strong bg-pane text-[13px] shadow-[0_16px_40px_rgba(0,0,0,0.22)]">
       <ul className="divide-y divide-line">
         {profiles.map((p) => {
           const u = rows.find((x) => x.profile === p.name);
