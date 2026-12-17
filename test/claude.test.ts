@@ -462,6 +462,24 @@ describe("edge cases", () => {
     expect(fake.calls).toContain(`add ${storeFile("account-plugins")} ${alt.dir}`);
     expect(fake.calls).toContain(`install design@dummie-account ${alt.dir}`);
     expect(fake.calls).toContain(`install web-guide@dummie-account ${alt.dir}`);
+
+    // Profiles load these copies in place, so one the account drops stays on disk
+    // and in the marketplace, but is no longer shared anew
+    fake.state.default.plugins = fake.state.default.plugins.filter(
+      (p) => p.id !== "web-guide@synced",
+    );
+    capture(ctx);
+    expect(readJson(storeFile("plugins.json")).plugins).toEqual([
+      "design@dummie-account",
+      "tool@mkt",
+    ]);
+    const after = readJson(storeFile("account-plugins", ".claude-plugin", "marketplace.json"));
+    expect(after.plugins.map((p: { name: string }) => p.name)).toEqual(["design", "web-guide"]);
+    expect(
+      fs.existsSync(
+        storeFile("account-plugins", "plugins", "web-guide", "skills", "web", "SKILL.md"),
+      ),
+    ).toBe(true);
   });
 
   it("installs at user scope even when a project-scope copy exists", () => {

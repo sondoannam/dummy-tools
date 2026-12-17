@@ -262,7 +262,12 @@ function copyAccountPlugins(
       recursive: true,
       verbatimSymlinks: true,
     });
-    const manifest = readJson<Json>(path.join(from, ".claude-plugin", "plugin.json"));
+    let manifest: Json | undefined;
+    try {
+      manifest = readJson<Json>(path.join(from, ".claude-plugin", "plugin.json"));
+    } catch {
+      // A broken manifest: the marketplace entry describes the plugin instead
+    }
     const entry: Json = { name, source: `./plugins/${name}` };
     if (typeof manifest?.description === "string") entry.description = manifest.description;
     if (p.version && p.version !== "unknown") entry.version = p.version;
@@ -271,7 +276,23 @@ function copyAccountPlugins(
     entries.push(entry);
     names.push(name);
   }
-  if (names.length === 0) {
+  // Profiles load these plugins in place from this folder, since the marketplace
+  // is a local one. So a plugin that was copied before stays, files and entry,
+  // even when this capture no longer has it: removing it would break the
+  // profiles that installed it. Only the plugins captured now are shared anew.
+  const before = readMarketplacePlugins(dir);
+  for (const old of before) {
+    const name = typeof old.name === "string" ? old.name : "";
+    if (!PLUGIN_NAME.test(name) || names.includes(name)) continue;
+    const kept = path.join(dir, "plugins", name);
+    if (!fs.existsSync(kept)) continue;
+    fs.cpSync(kept, path.join(staging, "plugins", name), {
+      recursive: true,
+      verbatimSymlinks: true,
+    });
+    entries.push(old);
+  }
+  if (entries.length === 0) {
     fs.rmSync(staging, { recursive: true, force: true });
     fs.rmSync(dir, { recursive: true, force: true });
     return [];
@@ -285,6 +306,18 @@ function copyAccountPlugins(
   fs.rmSync(dir, { recursive: true, force: true });
   fs.renameSync(staging, dir);
   return names;
+}
+
+/** The plugin entries of the account marketplace in `dir`, or none. */
+function readMarketplacePlugins(dir: string): Json[] {
+  try {
+    const m = readJson<Json>(path.join(dir, ".claude-plugin", "marketplace.json"));
+    return Array.isArray(m?.plugins)
+      ? (m.plugins as unknown[]).filter((p): p is Json => isPlainObject(p))
+      : [];
+  } catch {
+    return [];
+  }
 }
 
 /**

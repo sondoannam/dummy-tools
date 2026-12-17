@@ -45,7 +45,9 @@ Positive:
 Tradeoffs:
 
 - The copies are frozen at capture time; capture again to pick up updates.
-- A plugin the account removes stays in other profiles until removed there.
+- A plugin the account removes stays in other profiles until removed there. Plugins of a
+  local marketplace load in place from its folder, so capture keeps the files and the
+  marketplace entry of a copy it no longer has, and only stops sharing it with new profiles.
 - Connectors added on claude.ai cannot be shared this way: their sign-in is held by claude.ai,
   not in the profile folder. Setup only lists, per profile, which ones `claude mcp list` shows,
   so the user can connect the missing ones by hand.
