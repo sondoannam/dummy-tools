@@ -304,3 +304,55 @@ body {
   );
   background-size: 16px 16px;
 }
+
+/* Motion. Dialogs and the palette fade and settle in; the sidebar eases when it folds.
+   Radix waits for the closing animation before it removes a dialog. */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+.anim-overlay[data-state="open"] {
+  animation: fade-in 160ms ease-out;
+}
+.anim-overlay[data-state="closed"] {
+  animation: fade-out 120ms ease-in;
+}
+.anim-pop[data-state="open"] {
+  animation: pop-in 180ms cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+.anim-pop[data-state="closed"] {
+  animation: pop-out 120ms ease-in;
+}
+.pane-anim {
+  transition: width 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+body[data-resizing] .pane-anim {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .anim-overlay,
+  .anim-pop {
+    animation: none;
+  }
+  .pane-anim {
+    transition: none;
+  }
+}

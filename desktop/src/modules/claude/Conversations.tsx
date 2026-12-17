@@ -180,7 +180,7 @@ export function Conversations() {
                   onClick={() => {
                     const p = profiles.find((x) => x.name === current.profile);
                     if (p)
-                      void openTerminal({
+                      return openTerminal({
                         profile: p.name,
                         configDir: p.dir,
                         isDefault: p.default,

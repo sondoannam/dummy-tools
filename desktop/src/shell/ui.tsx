@@ -1,4 +1,6 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { LoaderCircle } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { type ButtonHTMLAttributes, type ReactNode, useCallback, useRef, useState } from "react";
 import type { CellState } from "@/lib/planned";
 import { ShellError } from "@/lib/rpc";
 
@@ -11,19 +13,79 @@ const VARIANTS: Record<Variant, string> = {
   danger: "border border-line-strong text-hot hover:bg-hover active:bg-press",
 };
 
+/**
+ * A button. `busy` marks an action that is under way: the button shows a spinner,
+ * says so to screen readers and takes no more clicks until it is done.
+ */
+/**
+ * Tracks which async action is running, so its button can show it is busy and a second
+ * press does nothing until the first one ends. Keys tell apart buttons in a list.
+ */
+export function useBusy() {
+  const [running, setRunning] = useState<string | null>(null);
+  const live = useRef(false);
+  const run = useCallback(async (key: string, action: () => unknown) => {
+    if (live.current) return;
+    live.current = true;
+    setRunning(key);
+    try {
+      await action();
+    } finally {
+      live.current = false;
+      setRunning(null);
+    }
+  }, []);
+  return { running, run, busy: (key: string) => running === key };
+}
+
 export function Button({
   variant = "plain",
   size = "md",
   className = "",
+  busy: busyProp = false,
+  disabled,
+  children,
+  onClick,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: "sm" | "md" }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: Variant;
+  size?: "sm" | "md";
+  busy?: boolean;
+}) {
   const sizes = size === "sm" ? "h-7 px-2.5 text-[13px]" : "h-8 px-3";
+  // A handler that returns a promise makes the button busy until it settles. The spinner
+  // waits a moment, so quick actions do not flicker, but a second press is ignored at once.
+  const [auto, setAuto] = useState(false);
+  const pending = useRef(false);
+  const press: typeof onClick = (e) => {
+    if (pending.current) return;
+    const result: unknown = onClick?.(e);
+    if (!(result instanceof Promise)) return;
+    pending.current = true;
+    const show = setTimeout(() => setAuto(true), 120);
+    result
+      .catch(() => {})
+      .finally(() => {
+        clearTimeout(show);
+        pending.current = false;
+        setAuto(false);
+      });
+  };
+  const busy = busyProp || auto;
   return (
     <button
       type="button"
-      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-semibold whitespace-nowrap disabled:pointer-events-none disabled:opacity-45 ${sizes} ${VARIANTS[variant]} ${className}`}
+      aria-busy={busy || undefined}
+      disabled={disabled || busy}
+      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-semibold whitespace-nowrap transition-[background-color,color,opacity,transform,box-shadow] duration-150 ease-out active:scale-[0.97] disabled:pointer-events-none disabled:not-aria-busy:opacity-45 aria-busy:opacity-85 ${sizes} ${VARIANTS[variant]} ${className}`}
       {...rest}
-    />
+      onClick={press}
+    >
+      {busy ? (
+        <LoaderCircle size={size === "sm" ? 13 : 15} className="animate-spin" aria-hidden />
+      ) : null}
+      {children}
+    </button>
   );
 }
 
@@ -164,4 +226,28 @@ export function Failure({ error }: { error: unknown }) {
     return <Notice title="The core is starting again">{message}</Notice>;
   }
   return <Notice title="The core refused this">{message}</Notice>;
+}
+
+/**
+ * Content that folds open and shut. Height and opacity ease together; with
+ * reduced motion it switches at once.
+ */
+export function Collapse({ open, children }: { open: boolean; children: ReactNode }) {
+  const still = useReducedMotion();
+  return (
+    <AnimatePresence initial={false}>
+      {open ? (
+        <motion.div
+          key="content"
+          initial={{ height: 0, opacity: 0 }}
+          animate={{ height: "auto", opacity: 1 }}
+          exit={{ height: 0, opacity: 0 }}
+          transition={{ duration: still ? 0 : 0.2, ease: [0.2, 0, 0, 1] }}
+          style={{ overflow: "hidden" }}
+        >
+          {children}
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
+  );
 }

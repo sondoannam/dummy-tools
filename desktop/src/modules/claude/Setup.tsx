@@ -1,11 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { ChevronDown, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { cableFor } from "@/lib/cables";
 import { ago } from "@/lib/format";
 import type { CellState, SetupItem } from "@/lib/planned";
 import { useProfiles, useRpc, useRpcAction } from "@/lib/queries";
 import { useUi } from "@/shell/store";
-import { Button, Failure, Jack, Loading, PageHeader } from "@/shell/ui";
+import { Button, Collapse, Failure, Jack, Loading, PageHeader } from "@/shell/ui";
 
 const STATE_TEXT: Record<CellState, string> = {
   shared: "Shared",
@@ -13,6 +14,78 @@ const STATE_TEXT: Record<CellState, string> = {
   differs: "Differs from the shared copy",
   missing: "Not there",
 };
+
+/** What each state means for the next Apply. */
+const STATE_HINT: Record<CellState, string> = {
+  shared: "Uses the shared copy.",
+  local: "Keeps its own. Apply leaves it alone.",
+  differs: "Should share, but has its own version. Apply replaces it.",
+  missing: "Should share, but has none yet. Apply adds it.",
+};
+
+const HELP_KEY = "dummie.setupHelp";
+
+/** The three steps of Setup, open until someone folds them away. */
+function HowItWorks({ source }: { source: string }) {
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(HELP_KEY) !== "closed";
+    } catch {
+      return true;
+    }
+  });
+  const toggle = () => {
+    try {
+      localStorage.setItem(HELP_KEY, open ? "closed" : "open");
+    } catch {
+      // Storage may be refused; the panel still folds for now.
+    }
+    setOpen(!open);
+  };
+  return (
+    <section aria-labelledby="how-setup" className="rounded-xl border border-line bg-raised">
+      <button
+        type="button"
+        id="how-setup"
+        aria-expanded={open}
+        onClick={toggle}
+        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+      >
+        <span className="font-bold">How Setup works</span>
+        <ChevronDown
+          size={16}
+          aria-hidden
+          className={`text-ink-3 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+        />
+      </button>
+      <Collapse open={open}>
+        <ol className="grid grid-cols-3 gap-4 px-4 pb-4 max-[900px]:grid-cols-1">
+          <li>
+            <p className="font-semibold">1. Capture</p>
+            <p className="text-[13px] text-ink-2">
+              Copies the skills, agents, settings and MCP servers of {source} into one shared copy.
+              Capture again after you change them there.
+            </p>
+          </li>
+          <li>
+            <p className="font-semibold">2. Choose per profile</p>
+            <p className="text-[13px] text-ink-2">
+              Each cell says whether a profile uses the shared copy or keeps its own. Select a cell
+              to switch it.
+            </p>
+          </li>
+          <li>
+            <p className="font-semibold">3. Apply</p>
+            <p className="text-[13px] text-ink-2">
+              Brings every profile in line with your choices. Each profile is backed up first, so
+              Backups can undo it.
+            </p>
+          </li>
+        </ol>
+      </Collapse>
+    </section>
+  );
+}
 
 function groups(items: SetupItem[]): [string, SetupItem[]][] {
   const map = new Map<string, SetupItem[]>();
@@ -23,11 +96,13 @@ function groups(items: SetupItem[]): [string, SetupItem[]][] {
 function Key() {
   const states: CellState[] = ["shared", "local", "differs", "missing"];
   return (
-    <p className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px] text-ink-2">
+    <p className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-[13px] text-ink-2 max-[900px]:grid-cols-1">
       {states.map((s) => (
-        <span key={s} className="inline-flex items-center gap-1.5">
+        <span key={s} className="inline-flex items-center gap-1.5" title={STATE_HINT[s]}>
           <Jack state={s} color="var(--ink-2)" label="" />
-          {STATE_TEXT[s]}
+          <span>
+            <span className="text-ink">{STATE_TEXT[s]}</span>: {STATE_HINT[s]}
+          </span>
         </span>
       ))}
     </p>
@@ -67,13 +142,13 @@ export function Setup() {
         title="Setup"
         detail={
           data.captured
-            ? `The shared setup was captured from ${data.captured.from} ${ago(data.captured.at)}.`
-            : "Nothing captured yet."
+            ? `One setup for every profile. Last captured from ${data.captured.from} ${ago(data.captured.at)}.`
+            : `One setup for every profile. Nothing captured yet: start with Capture from ${source}.`
         }
         actions={
           <>
             <Button
-              disabled={capture.isPending}
+              busy={capture.isPending}
               onClick={() =>
                 capture.mutate(
                   { from: source },
@@ -85,7 +160,8 @@ export function Setup() {
             </Button>
             <Button
               variant="primary"
-              disabled={actions.length === 0 || apply.isPending}
+              disabled={actions.length === 0}
+              busy={apply.isPending}
               onClick={() =>
                 apply.mutate(
                   {},
@@ -111,6 +187,7 @@ export function Setup() {
         }
       />
       <div className="space-y-4 px-6 py-5">
+        <HowItWorks source={source} />
         <Key />
         <div className="overflow-x-auto rounded-xl border border-line scrollbar-thin">
           <table className="w-full border-collapse">
@@ -157,21 +234,35 @@ export function Setup() {
                       const state = item.cells[p.name] ?? "missing";
                       const shares =
                         state === "shared" || state === "differs" || state === "missing";
+                      const busy =
+                        toggle.isPending &&
+                        toggle.variables?.profile === p.name &&
+                        toggle.variables?.item === item.id;
                       return (
                         <td key={p.name} className="px-2 py-1 text-center">
                           <button
                             type="button"
-                            className="rounded-full p-1.5 hover:bg-press"
+                            aria-busy={busy || undefined}
+                            disabled={toggle.isPending}
+                            className="grid size-8 place-items-center rounded-full transition-[background-color,transform] duration-150 hover:bg-press active:scale-90 disabled:cursor-wait"
                             title={`${item.name} in ${p.name}: ${STATE_TEXT[state]}. Select to ${shares ? "keep an own copy" : "share it again"}.`}
                             onClick={() =>
                               toggle.mutate({ profile: p.name, item: item.id, share: !shares })
                             }
                           >
-                            <Jack
-                              state={state}
-                              color={cableFor(p.name, profiles)}
-                              label={`${item.name} in ${p.name}: ${STATE_TEXT[state]}`}
-                            />
+                            {busy ? (
+                              <LoaderCircle
+                                size={14}
+                                className="animate-spin text-ink-3"
+                                aria-label={`Changing ${item.name} in ${p.name}`}
+                              />
+                            ) : (
+                              <Jack
+                                state={state}
+                                color={cableFor(p.name, profiles)}
+                                label={`${item.name} in ${p.name}: ${STATE_TEXT[state]}`}
+                              />
+                            )}
                           </button>
                         </td>
                       );
@@ -192,11 +283,20 @@ export function Setup() {
             className="flex w-full items-center justify-between px-4 py-3 text-left"
           >
             <span className="font-bold">What Apply changes</span>
-            <span className="text-ink-3">
-              {actions.length === 0 ? "Nothing" : `${actions.length} changes`}
+            <span className="inline-flex items-center gap-2 text-ink-3">
+              {actions.length === 0
+                ? "Nothing, every profile matches"
+                : `${actions.length} changes`}
+              {actions.length > 0 ? (
+                <ChevronDown
+                  size={16}
+                  aria-hidden
+                  className={`transition-transform duration-200 ${showPlan ? "rotate-180" : ""}`}
+                />
+              ) : null}
             </span>
           </button>
-          {showPlan && actions.length > 0 ? (
+          <Collapse open={showPlan && actions.length > 0}>
             <ul className="border-t border-line px-4 py-2">
               {actions.map((a) => (
                 <li key={`${a.profile}:${a.summary}`} className="flex gap-3 py-1">
@@ -213,7 +313,7 @@ export function Setup() {
                 Each profile gets a backup first. Undo any apply from Backups.
               </li>
             </ul>
-          ) : null}
+          </Collapse>
         </section>
       </div>
     </div>

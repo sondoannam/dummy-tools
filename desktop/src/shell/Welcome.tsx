@@ -183,10 +183,10 @@ export function Welcome() {
   return (
     <Dialog.Root open={open} onOpenChange={(o) => (o ? setOpen(true) : close())}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/30" />
+        <Dialog.Overlay className="anim-overlay fixed inset-0 z-40 bg-black/30" />
         <Dialog.Content
           aria-describedby={undefined}
-          className="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-3rem)] w-[min(640px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-line-strong bg-pane shadow-[0_24px_64px_rgba(0,0,0,0.3)]"
+          className="anim-pop fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-3rem)] w-[min(640px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-line-strong bg-pane shadow-[0_24px_64px_rgba(0,0,0,0.3)]"
         >
           <div className="overflow-y-auto px-8 pt-8 pb-6">
             {step === 0 ? (
@@ -234,7 +234,7 @@ export function Welcome() {
               </Button>
             )}
             {last ? (
-              <Button variant="primary" disabled={track.isPending} onClick={finish}>
+              <Button variant="primary" busy={track.isPending} onClick={finish}>
                 {track.isPending ? "Starting…" : "Start using dummie"}
               </Button>
             ) : (

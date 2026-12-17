@@ -60,7 +60,7 @@ export function Backups() {
                   <Button
                     size="sm"
                     variant="primary"
-                    disabled={restore.isPending}
+                    busy={restore.isPending}
                     onClick={() =>
                       restore.mutate(
                         { id: b.id },

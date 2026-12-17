@@ -95,12 +95,12 @@ function Updates() {
       ) : null}
       <div className="flex flex-wrap gap-2">
         {view?.available ? (
-          <Button variant="primary" disabled={installing} onClick={() => void install()}>
+          <Button variant="primary" busy={installing} onClick={() => void install()}>
             {installing ? "Installing…" : "Install and restart"}
           </Button>
         ) : null}
         {view?.enabled === false ? null : (
-          <Button disabled={checking || installing} onClick={() => void checkNow()}>
+          <Button disabled={installing} busy={checking} onClick={() => void checkNow()}>
             Check now
           </Button>
         )}
