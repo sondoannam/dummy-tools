@@ -347,11 +347,9 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
     // to match the menu bar, light or dark. Other systems show the app icon.
     #[cfg(target_os = "macos")]
     {
-        builder = builder
-            .icon(tauri::image::Image::from_bytes(include_bytes!(
-                "../icons/tray-template.png"
-            ))?)
-            .icon_as_template(true);
+        builder = builder.icon_templated(tauri::image::Image::from_bytes(include_bytes!(
+            "../icons/tray-template.png"
+        ))?);
     }
     #[cfg(not(target_os = "macos"))]
     if let Some(icon) = app.default_window_icon() {
