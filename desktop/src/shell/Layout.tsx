@@ -16,9 +16,24 @@ import { Palette } from "./Palette";
 import { ResizeHandle, usePane } from "./panes";
 import { applyTheme, useUi } from "./store";
 import { Kbd } from "./ui";
+import { Welcome } from "./Welcome";
 
 const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 export const modKey = mac ? "⌘" : "Ctrl";
+
+/**
+ * On macOS the window's title bar is a transparent overlay (tauri.conf.json), so
+ * the sidebar runs to the top edge and the window buttons sit on it. Each column
+ * keeps a strip at the top that drags the window.
+ */
+const overlayTitleBar = mac && inTauri();
+const TITLE_BAR = 30;
+
+function TitleBarStrip() {
+  return overlayTitleBar ? (
+    <div data-tauri-drag-region aria-hidden className="shrink-0" style={{ height: TITLE_BAR }} />
+  ) : null;
+}
 
 function NavLink({
   to,
@@ -146,10 +161,19 @@ export function Layout() {
   return (
     <div className="flex h-full">
       <aside
-        style={{ width: compact ? 56 : sidebar.size }}
-        className={`flex shrink-0 flex-col gap-4 overflow-y-auto border-r border-line bg-sidebar py-3 max-[720px]:hidden ${compact ? "px-2" : "px-3"}`}
+        // The window buttons need 76px when the sidebar is narrow.
+        style={{ width: compact ? (overlayTitleBar ? 76 : 56) : sidebar.size }}
+        className={`flex shrink-0 flex-col gap-4 overflow-y-auto border-r border-line bg-sidebar pb-3 max-[720px]:hidden ${overlayTitleBar ? "pt-0" : "pt-3"} ${compact ? "px-2" : "px-3"}`}
       >
-        <div className={`flex items-center gap-2 pt-1 ${compact ? "justify-center" : "pl-2.5"}`}>
+        {overlayTitleBar ? (
+          <div className="-mb-4">
+            <TitleBarStrip />
+          </div>
+        ) : null}
+        <div
+          data-tauri-drag-region={overlayTitleBar ? true : undefined}
+          className={`flex items-center gap-2 pt-1 ${compact ? "justify-center" : "pl-2.5"}`}
+        >
           {compact ? null : (
             <span className="flex-1 text-[17px] font-bold tracking-[-0.02em]">dummie</span>
           )}
@@ -217,10 +241,14 @@ export function Layout() {
       {compact ? null : (
         <ResizeHandle pane={sidebar} label="Sidebar width" className="max-[720px]:hidden" />
       )}
-      <main className="min-w-0 flex-1 overflow-y-auto bg-pane scrollbar-thin">
-        <Outlet />
+      <main className="flex min-w-0 flex-1 flex-col bg-pane">
+        <TitleBarStrip />
+        <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
+          <Outlet />
+        </div>
       </main>
       <Palette />
+      <Welcome />
       <Toasts />
     </div>
   );
