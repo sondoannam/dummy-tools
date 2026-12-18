@@ -125,9 +125,7 @@ describe("schulte runs", () => {
     const first = startRun(board);
     const index = first.board.cells.findIndex((c) => c.id === "k1");
     const after = press(first, index, 100).run;
-    expect(after.board.cells.map((c) => c.id).sort()).toEqual(
-      board.cells.map((c) => c.id).sort(),
-    );
+    expect(after.board.cells.map((c) => c.id).sort()).toEqual(board.cells.map((c) => c.id).sort());
     expect(after.board.cells.map((c) => c.id)).not.toEqual(board.cells.map((c) => c.id));
     const again = press(startRun(board), index, 100).run;
     expect(again.board.cells.map((c) => c.id)).toEqual(after.board.cells.map((c) => c.id));

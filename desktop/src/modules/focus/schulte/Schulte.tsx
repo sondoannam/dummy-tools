@@ -274,10 +274,7 @@ export function Schulte() {
             {phase.kind === "ready" ? (
               <Ready best={best} onStart={start} />
             ) : phase.kind === "countdown" ? (
-              <p
-                className="text-[72px] font-bold tabular-nums text-ink-2"
-                aria-live="assertive"
-              >
+              <p className="text-[72px] font-bold tabular-nums text-ink-2" aria-live="assertive">
                 {phase.count}
               </p>
             ) : phase.kind === "playing" && run ? (
@@ -343,8 +340,8 @@ function Ready({ best, onStart }: { best: number | null; onStart: () => void }) 
     <div className="max-w-md text-center">
       <p className="text-[16px] font-semibold">Rest your eyes on the centre</p>
       <p className="mt-1 text-ink-2">
-        Find each one in order with your side vision, as fast as you can. A wrong press counts
-        as a mistake and the clock keeps running.
+        Find each one in order with your side vision, as fast as you can. A wrong press counts as a
+        mistake and the clock keeps running.
       </p>
       <div className="mt-5 flex items-center justify-center gap-2">
         <Button variant="primary" onClick={onStart}>
@@ -392,7 +389,8 @@ function Finished({
   zones: (number | null)[];
   onAgain: () => void;
 }) {
-  const mistakes = result.errors === 0 ? "No mistakes" : `${result.errors} ${plural(result.errors)}`;
+  const mistakes =
+    result.errors === 0 ? "No mistakes" : `${result.errors} ${plural(result.errors)}`;
   return (
     <div className="w-full max-w-2xl space-y-6 self-start">
       <div aria-live="polite">

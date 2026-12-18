@@ -91,7 +91,9 @@ export function SchulteHistory() {
                   aria-pressed={on}
                   onClick={() => setPicked(configKey(k))}
                   className={`rounded-full border px-3 py-1 text-[13px] ${
-                    on ? "border-ink bg-ink font-semibold text-pane" : "border-line-strong hover:bg-hover"
+                    on
+                      ? "border-ink bg-ink font-semibold text-pane"
+                      : "border-line-strong hover:bg-hover"
                   }`}
                 >
                   {tableName(k.mode, k.size)}

@@ -6,8 +6,7 @@ export const MODE_INFO: Record<Mode, { title: string; hint: string }> = {
   letters: { title: "Letters", hint: "Letters from A on. Grids up to 5 × 5." },
   redblack: {
     title: "Red and black",
-    hint:
-      "Gorbov's 7 × 7 table: black from 1 up and red from 24 down, in turn. Trains switching between two tasks.",
+    hint: "Gorbov's 7 × 7 table: black from 1 up and red from 24 down, in turn. Trains switching between two tasks.",
   },
   reshuffle: { title: "Reshuffle", hint: "Numbers from 1 up. The grid shuffles after every find." },
 };

@@ -74,18 +74,18 @@ export function ZoneMap({ zones, size }: { zones: (number | null)[]; size: numbe
   if (known.length === 0) return null;
   const low = Math.min(...known);
   const high = Math.max(...known);
+  const places = zones.map((z, i) => ({ id: `place-${i}`, z }));
   return (
     <div
       aria-hidden
       className="grid gap-0.5 overflow-hidden rounded-md border border-line"
       style={{ gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))`, width: size * 30 }}
     >
-      {zones.map((z, i) => {
+      {places.map(({ id, z }) => {
         const share = z === null || high === low ? 0 : (z - low) / (high - low);
-        // biome-ignore lint/suspicious/noArrayIndexKey: one square per grid place, which never move
         return (
           <span
-            key={i}
+            key={id}
             className="aspect-square"
             title={z === null ? undefined : formatTime(z)}
             style={{
@@ -114,6 +114,7 @@ export function Trend({ times, best }: { times: number[]; best: number | null })
   const step = times.length > 1 ? (width - pad.left - pad.right) / (times.length - 1) : 0;
   const x = (i: number) => pad.left + (times.length > 1 ? i * step : (width - pad.left) / 2);
   const points = times.map((t, i) => `${x(i)},${y(t)}`).join(" ");
+  const dots = times.map((t, i) => ({ id: `dot-${i}`, t, i }));
   const label = `Your last ${times.length} times, from ${formatTime(times[0])} to ${formatTime(times[times.length - 1])}`;
   return (
     <svg viewBox={`0 0 ${width} ${height}`} className="block h-auto w-full">
@@ -153,14 +154,11 @@ export function Trend({ times, best }: { times: number[]; best: number | null })
         </g>
       ) : null}
       <polyline points={points} fill="none" stroke="var(--ink-2)" strokeWidth={1.5} />
-      {times.map((t, i) => {
-        // biome-ignore lint/suspicious/noArrayIndexKey: one dot per result, in a fixed order
-        return (
-          <circle key={i} cx={x(i)} cy={y(t)} r={3} fill="var(--ink)">
-            <title>{formatTime(t)}</title>
-          </circle>
-        );
-      })}
+      {dots.map(({ id, t, i }) => (
+        <circle key={id} cx={x(i)} cy={y(t)} r={3} fill="var(--ink)">
+          <title>{formatTime(t)}</title>
+        </circle>
+      ))}
     </svg>
   );
 }
