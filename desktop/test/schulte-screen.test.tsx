@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETUP, useFocus } from "@/modules/focus/schulte/store";
 import { makeRouter } from "@/router";
 
@@ -18,7 +18,10 @@ beforeEach(() => {
   useFocus.setState({ setup: { ...DEFAULT_SETUP, size: 3 }, results: [] });
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 function show(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -75,4 +78,48 @@ describe("Schulte table screens", () => {
     fireEvent.click(screen.getByRole("button", { name: "Press again to clear every table" }));
     expect(await screen.findByText("No tables yet")).toBeTruthy();
   });
+
+  it("leaves a run alone when a dialog has already used Escape", async () => {
+    show("/focus/schulte");
+    fireEvent.click(await screen.findByRole("button", { name: "Start" }));
+    const table = screen.getByRole("region", { name: "Table" });
+    await within(table).findByRole("button", { name: "1" }, { timeout: 3000 });
+    const dialog = (e: KeyboardEvent) => e.preventDefault();
+    document.addEventListener("keydown", dialog, true);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(within(table).getByRole("button", { name: "1" })).toBeTruthy();
+    document.removeEventListener("keydown", dialog, true);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(await screen.findByRole("button", { name: "Start" })).toBeTruthy();
+  });
+
+  it("keeps the clear confirmation timing apart from the copy feedback", async () => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
+    useFocus.setState({
+      results: [
+        {
+          id: "r0",
+          at: new Date().toISOString(),
+          mode: "classic",
+          size: 3,
+          seed: 0,
+          durationMs: 20000,
+          errors: 0,
+          splits: [],
+          positions: [],
+        },
+      ],
+    });
+    show("/focus/schulte/history");
+    fireEvent.click(await screen.findByRole("button", { name: "Clear history" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy all as JSON" }));
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: "Clear history" }, { timeout: 5000 }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy all as JSON" })).toBeTruthy();
+  }, 10000);
 });

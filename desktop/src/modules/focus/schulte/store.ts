@@ -53,6 +53,26 @@ interface FocusState {
   forget: () => void;
 }
 
+/** Whether the last write to this device's storage failed, so the screens can say so. */
+export const useSaving = create<{ failed: boolean }>(() => ({ failed: false }));
+
+/**
+ * localStorage that never throws on a write. A full or blocked store must not stop a table
+ * from finishing: the result stays in memory and the screens say it was not kept.
+ */
+const deviceStorage = {
+  getItem: (name: string) => localStorage.getItem(name),
+  setItem: (name: string, value: string) => {
+    try {
+      localStorage.setItem(name, value);
+      if (useSaving.getState().failed) useSaving.setState({ failed: false });
+    } catch {
+      useSaving.setState({ failed: true });
+    }
+  },
+  removeItem: (name: string) => localStorage.removeItem(name),
+};
+
 export const useFocus = create<FocusState>()(
   persist(
     (set) => ({
@@ -65,7 +85,7 @@ export const useFocus = create<FocusState>()(
     {
       name: "dummie.focus",
       version: 1,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => deviceStorage),
       partialize: (s) => ({ setup: s.setup, results: s.results }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<Pick<FocusState, "setup" | "results">>;

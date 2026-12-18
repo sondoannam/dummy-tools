@@ -44,8 +44,15 @@ export function SchulteHistory() {
 
   const [copied, setCopied] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const copyTimer = useRef<number | undefined>(undefined);
+  const clearTimer = useRef<number | undefined>(undefined);
+  useEffect(
+    () => () => {
+      window.clearTimeout(copyTimer.current);
+      window.clearTimeout(clearTimer.current);
+    },
+    [],
+  );
 
   if (!current) {
     return (
@@ -147,8 +154,8 @@ export function SchulteHistory() {
             onClick={async () => {
               if (await copyText(exportHistory(results))) {
                 setCopied(true);
-                window.clearTimeout(timer.current);
-                timer.current = window.setTimeout(() => setCopied(false), 1600);
+                window.clearTimeout(copyTimer.current);
+                copyTimer.current = window.setTimeout(() => setCopied(false), 1600);
               }
             }}
           >
@@ -160,14 +167,15 @@ export function SchulteHistory() {
             className="ml-auto"
             onClick={() => {
               if (confirming) {
+                window.clearTimeout(clearTimer.current);
                 forget();
                 setConfirming(false);
                 setPicked(null);
                 return;
               }
               setConfirming(true);
-              window.clearTimeout(timer.current);
-              timer.current = window.setTimeout(() => setConfirming(false), 4000);
+              window.clearTimeout(clearTimer.current);
+              clearTimer.current = window.setTimeout(() => setConfirming(false), 4000);
             }}
           >
             {confirming ? "Press again to clear every table" : "Clear history"}

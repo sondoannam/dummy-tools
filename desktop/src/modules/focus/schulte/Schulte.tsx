@@ -21,7 +21,7 @@ import {
 } from "./engine";
 import { MODE_INFO, tableName } from "./modes";
 import { HISTORY_PATH, SchulteHeader, segment } from "./parts";
-import { type Result, type Standing, standing, useFocus } from "./store";
+import { type Result, type Standing, standing, useFocus, useSaving } from "./store";
 
 type Phase =
   | { kind: "ready" }
@@ -145,6 +145,8 @@ export function Schulte() {
   // the listener is added once.
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
+    // A dialog over the screen, like the palette, has already used this key.
+    if (e.defaultPrevented) return;
     const playing = phase.kind === "countdown" || phase.kind === "playing";
     if (e.key === "Escape" && playing) {
       e.preventDefault();
@@ -270,15 +272,18 @@ export function Schulte() {
             </span>
           </div>
 
-          <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-6">
+          <div className="flex min-h-0 flex-1 overflow-auto p-6">
             {phase.kind === "ready" ? (
               <Ready best={best} onStart={start} />
             ) : phase.kind === "countdown" ? (
-              <p className="text-[72px] font-bold tabular-nums text-ink-2" aria-live="assertive">
+              <p
+                className="m-auto text-[72px] font-bold tabular-nums text-ink-2"
+                aria-live="assertive"
+              >
                 {phase.count}
               </p>
             ) : phase.kind === "playing" && run ? (
-              <div style={{ width: "min(100%, 68vh)" }}>
+              <div className="m-auto shrink-0" style={{ width: "min(100%, 68vh)" }}>
                 <Board
                   board={run.board}
                   found={found}
@@ -337,7 +342,7 @@ function Clock({ since }: { since: number }) {
 
 function Ready({ best, onStart }: { best: number | null; onStart: () => void }) {
   return (
-    <div className="max-w-md text-center">
+    <div className="m-auto max-w-md text-center">
       <p className="text-[16px] font-semibold">Rest your eyes on the centre</p>
       <p className="mt-1 text-ink-2">
         Find each one in order with your side vision, as fast as you can. A wrong press counts as a
@@ -389,10 +394,11 @@ function Finished({
   zones: (number | null)[];
   onAgain: () => void;
 }) {
+  const unsaved = useSaving((s) => s.failed);
   const mistakes =
     result.errors === 0 ? "No mistakes" : `${result.errors} ${plural(result.errors)}`;
   return (
-    <div className="w-full max-w-2xl space-y-6 self-start">
+    <div className="mx-auto w-full max-w-2xl space-y-6 self-start">
       <div aria-live="polite">
         <p className="text-[44px] leading-none font-bold tabular-nums">
           {formatTime(result.durationMs)}
@@ -400,6 +406,12 @@ function Finished({
         <p className="mt-2 text-ink-2">
           {mistakes}. {verdict(result, before)}
         </p>
+        {unsaved ? (
+          <p className="mt-2 text-warn">
+            This device could not save the table, so it will be gone from your history once Dummie
+            closes.
+          </p>
+        ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="primary" onClick={onAgain}>

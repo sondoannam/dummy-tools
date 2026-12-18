@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type Board,
   isDone,
@@ -19,6 +19,7 @@ import {
   standing,
   streak,
   useFocus,
+  useSaving,
 } from "@/modules/focus/schulte/store";
 
 /** Finds every cell in order, `gap` ms apart, and returns the finished run. */
@@ -186,5 +187,17 @@ describe("schulte history", () => {
     const exported = JSON.parse(exportHistory(kept.slice(-1)));
     expect(exported).toMatchObject({ kind: "schulte-results", version: 1 });
     expect(exported.results[0].id).toBe(`r${KEEP + 4}`);
+  });
+
+  it("keeps a table in memory and says so when the device cannot save it", () => {
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    useFocus.getState().record(result({ id: "unsaved" }));
+    expect(useFocus.getState().results.at(-1)?.id).toBe("unsaved");
+    expect(useSaving.getState().failed).toBe(true);
+    write.mockRestore();
+    useFocus.getState().record(result({ id: "saved" }));
+    expect(useSaving.getState().failed).toBe(false);
   });
 });
