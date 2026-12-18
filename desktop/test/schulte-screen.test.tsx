@@ -57,6 +57,23 @@ describe("Schulte table screens", () => {
     expect(saved.splits).toHaveLength(9);
   });
 
+  it("plays an easy table with help on the grid and keeps it apart", async () => {
+    show("/focus/schulte");
+    fireEvent.click(await screen.findByRole("button", { name: "Easy" }));
+    expect(screen.getByText(/Times are kept apart from standard ones/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    const table = screen.getByRole("region", { name: "Table" });
+    await within(table).findByRole("button", { name: "1" }, { timeout: 3000 });
+    expect(within(table).getByText(/^Find/).textContent).toBe("Find 1");
+    for (let n = 1; n <= 9; n++) {
+      fireEvent.pointerDown(within(table).getByRole("button", { name: String(n) }), {
+        button: 0,
+      });
+    }
+    expect(await screen.findByText(/Your first Classic 3 × 3, easy/)).toBeTruthy();
+    expect(useFocus.getState().results[0]).toMatchObject({ level: "easy", errors: 0 });
+  });
+
   it("shows the history of a kind of table", async () => {
     useFocus.setState({
       results: [20000, 18000].map((durationMs, i) => ({

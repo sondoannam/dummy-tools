@@ -19,9 +19,17 @@ import {
   targetCell,
   zoneTimes,
 } from "./engine";
-import { MODE_INFO, tableName } from "./modes";
+import { LEVEL_INFO, MODE_INFO, tableName } from "./modes";
 import { HISTORY_PATH, SchulteHeader, segment } from "./parts";
-import { type Result, type Standing, standing, useFocus, useSaving } from "./store";
+import {
+  LEVELS,
+  levelOf,
+  type Result,
+  type Standing,
+  standing,
+  useFocus,
+  useSaving,
+} from "./store";
 
 type Phase =
   | { kind: "ready" }
@@ -52,6 +60,7 @@ export function Schulte() {
   const record = useFocus((s) => s.record);
   const results = useFocus((s) => s.results);
   const size = sizeFor(setup.mode, setup.size);
+  const easy = setup.level === "easy";
 
   const [phase, setPhase] = useState<Phase>({ kind: "ready" });
   const [run, setRunState] = useState<Run | null>(null);
@@ -65,7 +74,11 @@ export function Schulte() {
     setRunState(next);
   };
 
+  // The level a table started with, so a change during the countdown cannot relabel it.
+  const startedLevel = useRef(setup.level);
+
   const start = () => {
+    startedLevel.current = setup.level;
     setRun(startRun(makeBoard(setup.mode, size)));
     setMiss(null);
     setPhase({ kind: "countdown", count: COUNT_FROM });
@@ -84,13 +97,14 @@ export function Schulte() {
       at: new Date().toISOString(),
       mode: done.board.mode,
       size: done.board.size,
+      level: startedLevel.current,
       seed: done.board.seed,
       durationMs: Math.round(done.hits.at(-1)?.at ?? 0),
       errors: done.errors,
       splits: each.map((ms) => Math.round(ms)),
       positions: done.hits.map((h) => h.index),
     };
-    const before = standing(useFocus.getState().results, result.mode, result.size);
+    const before = standing(useFocus.getState().results, result);
     record(result);
     const cells = new Map(done.board.cells.map((c) => [c.id, c]));
     const bars = done.board.order.map((id, i) => {
@@ -163,7 +177,7 @@ export function Schulte() {
   }, []);
 
   const busy = phase.kind === "countdown" || phase.kind === "playing";
-  const best = standing(results, setup.mode, size).best;
+  const best = standing(results, { mode: setup.mode, size, level: setup.level }).best;
   const next = run ? targetCell(run) : null;
   const found = new Set(run ? run.board.order.slice(0, run.step) : []);
 
@@ -219,6 +233,24 @@ export function Schulte() {
               ) : null}
             </fieldset>
 
+            <fieldset className="m-0 min-w-0 border-0 p-0">
+              <legend className="mb-1 font-semibold">Level</legend>
+              <div className="inline-flex overflow-hidden rounded-md border border-line-strong">
+                {LEVELS.map((l) => (
+                  <button
+                    key={l}
+                    type="button"
+                    aria-pressed={setup.level === l}
+                    onClick={() => setSetup({ level: l })}
+                    className={segment(setup.level === l)}
+                  >
+                    {LEVEL_INFO[l].title}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1 text-[13px] text-ink-3">{LEVEL_INFO[setup.level].hint}</p>
+            </fieldset>
+
             <fieldset className="m-0 min-w-0 space-y-2 border-0 p-0">
               <legend className="mb-1 font-semibold">Show</legend>
               <Option
@@ -227,19 +259,9 @@ export function Schulte() {
                 label="A dot in the centre"
               />
               <Option
-                checked={setup.showNext}
-                onChange={(showNext) => setSetup({ showNext })}
-                label="What to find next"
-              />
-              <Option
                 checked={setup.showClock}
                 onChange={(showClock) => setSetup({ showClock })}
                 label="The clock while playing"
-              />
-              <Option
-                checked={setup.markFound}
-                onChange={(markFound) => setSetup({ markFound })}
-                label="Dim what is found"
               />
             </fieldset>
           </fieldset>
@@ -248,7 +270,7 @@ export function Schulte() {
         <section aria-label="Table" className="flex min-h-0 flex-col">
           <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-line px-5">
             <span className="font-semibold" aria-live="polite">
-              {phase.kind === "playing" && setup.showNext && next ? (
+              {phase.kind === "playing" && startedLevel.current === "easy" && next ? (
                 <>
                   Find{" "}
                   <span className={`font-mono ${next.ink === "red" ? "text-hot" : ""}`}>
@@ -256,7 +278,7 @@ export function Schulte() {
                   </span>
                 </>
               ) : (
-                tableName(setup.mode, size)
+                tableName(setup.mode, size, setup.level)
               )}
             </span>
             <span className="flex items-center gap-3">
@@ -274,7 +296,7 @@ export function Schulte() {
 
           <div className="flex min-h-0 flex-1 overflow-auto p-6">
             {phase.kind === "ready" ? (
-              <Ready best={best} onStart={start} />
+              <Ready best={best} easy={easy} onStart={start} />
             ) : phase.kind === "countdown" ? (
               <p
                 className="m-auto text-[72px] font-bold tabular-nums text-ink-2"
@@ -287,7 +309,7 @@ export function Schulte() {
                 <Board
                   board={run.board}
                   found={found}
-                  markFound={setup.markFound}
+                  markFound={startedLevel.current === "easy"}
                   fixation={setup.fixation}
                   miss={miss}
                   onPress={onPress}
@@ -340,13 +362,24 @@ function Clock({ since }: { since: number }) {
   return <span className="font-mono tabular-nums text-ink-2">{formatTime(now - since)}</span>;
 }
 
-function Ready({ best, onStart }: { best: number | null; onStart: () => void }) {
+function Ready({
+  best,
+  easy,
+  onStart,
+}: {
+  best: number | null;
+  easy: boolean;
+  onStart: () => void;
+}) {
   return (
     <div className="m-auto max-w-md text-center">
       <p className="text-[16px] font-semibold">Rest your eyes on the centre</p>
       <p className="mt-1 text-ink-2">
-        Find each one in order with your side vision, as fast as you can. A wrong press counts as a
-        mistake and the clock keeps running.
+        Find each one in order with your side vision, as fast as you can.{" "}
+        {easy
+          ? "What to find shows above the grid, and found ones fade."
+          : "Keep the count in your head: nothing on the grid changes as you go."}{" "}
+        A wrong press counts as a mistake and the clock keeps running; your time shows at the end.
       </p>
       <div className="mt-5 flex items-center justify-center gap-2">
         <Button variant="primary" onClick={onStart}>
@@ -371,7 +404,8 @@ function Ready({ best, onStart }: { best: number | null; onStart: () => void }) 
 /** How this table went next to the player's earlier ones of the same kind. */
 export function verdict(result: Result, before: Standing): string {
   if (before.best === null) {
-    return `Your first ${tableName(result.mode, result.size)}. This is the time to beat.`;
+    const name = tableName(result.mode, result.size, levelOf(result));
+    return `Your first ${name}. This is the time to beat.`;
   }
   if (result.durationMs < before.best) {
     return `New best, ${formatTime(before.best - result.durationMs)} faster than before.`;

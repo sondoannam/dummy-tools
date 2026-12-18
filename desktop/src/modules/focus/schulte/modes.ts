@@ -1,4 +1,5 @@
 import type { Mode } from "./engine";
+import type { Level } from "./store";
 
 export const MODE_INFO: Record<Mode, { title: string; hint: string }> = {
   classic: { title: "Classic", hint: "Numbers from 1 up." },
@@ -11,7 +12,19 @@ export const MODE_INFO: Record<Mode, { title: string; hint: string }> = {
   reshuffle: { title: "Reshuffle", hint: "Numbers from 1 up. The grid shuffles after every find." },
 };
 
-/** "Classic 5 × 5", for a heading or a chip. */
-export function tableName(mode: Mode, size: number): string {
-  return `${MODE_INFO[mode].title} ${size} × ${size}`;
+export const LEVEL_INFO: Record<Level, { title: string; hint: string }> = {
+  standard: {
+    title: "Standard",
+    hint: "The classic way: nothing is marked, so you keep count yourself.",
+  },
+  easy: {
+    title: "Easy",
+    hint: "Shows what to find next and dims what is found. Times are kept apart from standard ones.",
+  },
+};
+
+/** "Classic 5 × 5", or "Classic 5 × 5, easy", for a heading or a chip. */
+export function tableName(mode: Mode, size: number, level: Level = "standard"): string {
+  const name = `${MODE_INFO[mode].title} ${size} × ${size}`;
+  return level === "easy" ? `${name}, easy` : name;
 }
