@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/sondoannam/dummy-tools/compare/desktop-v0.4.0...desktop-v0.5.0) (2026-12-18)
+
+
+### Features
+
+* **desktop:** add a Schulte table focus trainer ([#43](https://github.com/sondoannam/dummy-tools/issues/43)) ([1e294db](https://github.com/sondoannam/dummy-tools/commit/1e294db160d75ba03c5a6e8d70b886dab77eaeeb))
+* **desktop:** add an easy level to the Schulte table ([#45](https://github.com/sondoannam/dummy-tools/issues/45)) ([fe2389a](https://github.com/sondoannam/dummy-tools/commit/fe2389aceba83f3320dccc99c3092134c2e5faf4))
+
 ## [0.4.0](https://github.com/sondoannam/dummy-tools/compare/desktop-v0.3.0...desktop-v0.4.0) (2026-12-17)
 
 
