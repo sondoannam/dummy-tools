@@ -1,10 +1,11 @@
 import type { AppModule, NavItem, PaletteCommand } from "@/shell/registry";
 import { claudeModule } from "./claude";
+import { focusModule } from "./focus";
 import { snapModule } from "./snap";
 import { strucviewModule } from "./strucview";
 
 /** Every tool in the app, in sidebar order. */
-export const modules: AppModule[] = [claudeModule, strucviewModule, snapModule];
+export const modules: AppModule[] = [claudeModule, strucviewModule, snapModule, focusModule];
 
 export interface ModuleGroup {
   title: string;
