@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import {
   Activity,
   FolderTree,
+  Grid3x3,
   type LucideIcon,
   MessagesSquare,
   SlidersHorizontal,
@@ -45,6 +46,11 @@ const FEATURES: { icon: LucideIcon; title: string; text: string }[] = [
     icon: FolderTree,
     title: "Tools",
     text: "strucview draws a folder as a tree; Snap turns code into a picture.",
+  },
+  {
+    icon: Grid3x3,
+    title: "Focus",
+    text: "Schulte tables to warm up before deep work, with your own times to beat.",
   },
 ];
 
