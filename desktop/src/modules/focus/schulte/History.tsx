@@ -4,12 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { copyText } from "@/lib/os";
 import { Button, Notice } from "@/shell/ui";
 import { Trend } from "./charts";
-import { formatTime, type Mode } from "./engine";
+import { formatTime, sizeFor } from "./engine";
 import { tableName } from "./modes";
 import { SchulteHeader, TRAIN_PATH } from "./parts";
 import {
   configKey,
   exportHistory,
+  type Kind,
+  levelOf,
   sameConfig,
   standing,
   streak,
@@ -32,14 +34,15 @@ export function SchulteHistory() {
   const forget = useFocus((s) => s.forget);
 
   // Every kind of table played, the latest played first.
-  const kinds: { mode: Mode; size: number }[] = [];
+  const kinds: Kind[] = [];
   for (const r of [...results].reverse()) {
     if (!kinds.some((k) => configKey(k) === configKey(r))) kinds.push(r);
   }
   const [picked, setPicked] = useState<string | null>(null);
+  const playing = configKey({ ...setup, size: sizeFor(setup.mode, setup.size) });
   const current =
     kinds.find((k) => configKey(k) === picked) ??
-    kinds.find((k) => k.mode === setup.mode && k.size === setup.size) ??
+    kinds.find((k) => configKey(k) === playing) ??
     kinds[0];
 
   const [copied, setCopied] = useState(false);
@@ -72,8 +75,8 @@ export function SchulteHistory() {
     );
   }
 
-  const same = sameConfig(results, current.mode, current.size);
-  const mark = standing(results, current.mode, current.size);
+  const same = sameConfig(results, current);
+  const mark = standing(results, current);
   const days = streak(results);
 
   return (
@@ -103,7 +106,7 @@ export function SchulteHistory() {
                       : "border-line-strong hover:bg-hover"
                   }`}
                 >
-                  {tableName(k.mode, k.size)}
+                  {tableName(k.mode, k.size, levelOf(k))}
                 </button>
               );
             })}

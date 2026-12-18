@@ -13,6 +13,7 @@ import {
 } from "@/modules/focus/schulte/engine";
 import { verdict } from "@/modules/focus/schulte/Schulte";
 import {
+  DEFAULT_SETUP,
   exportHistory,
   KEEP,
   type Result,
@@ -153,8 +154,39 @@ describe("schulte history", () => {
       result({ durationMs: 10000, size: 4 }),
       result({ durationMs: 9000, mode: "reverse" }),
     ];
-    expect(standing(results, "classic", 5)).toEqual({ best: 25000, recent: 27500, count: 2 });
-    expect(standing([], "classic", 5)).toEqual({ best: null, recent: null, count: 0 });
+    const classic = { mode: "classic", size: 5 } as const;
+    expect(standing(results, classic)).toEqual({ best: 25000, recent: 27500, count: 2 });
+    expect(standing([], classic)).toEqual({ best: null, recent: null, count: 0 });
+  });
+
+  it("keeps easy times apart, and counts records without a level as standard", () => {
+    const results = [
+      result({ durationMs: 30000 }),
+      result({ durationMs: 26000, level: "standard" }),
+      result({ durationMs: 12000, level: "easy" }),
+    ];
+    const kind = { mode: "classic", size: 5 } as const;
+    expect(standing(results, kind).best).toBe(26000);
+    expect(standing(results, { ...kind, level: "standard" }).count).toBe(2);
+    expect(standing(results, { ...kind, level: "easy" })).toMatchObject({ best: 12000, count: 1 });
+    expect(verdict(result({ level: "easy" }), { best: null, recent: null, count: 0 })).toMatch(
+      /first Classic 5 × 5, easy/,
+    );
+  });
+
+  it("reads an older stored setup, dropping options that are gone", async () => {
+    localStorage.setItem(
+      "dummie.focus",
+      JSON.stringify({
+        version: 1,
+        state: {
+          setup: { mode: "reverse", size: 4, showNext: true, markFound: true, level: "hard" },
+          results: [],
+        },
+      }),
+    );
+    await useFocus.persist.rehydrate();
+    expect(useFocus.getState().setup).toEqual({ ...DEFAULT_SETUP, mode: "reverse", size: 4 });
   });
 
   it("says how a table went against the best", () => {

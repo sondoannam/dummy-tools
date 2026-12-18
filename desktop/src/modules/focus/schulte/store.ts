@@ -10,10 +10,27 @@ export interface Setup {
   fixation: boolean;
   /** The running clock above the grid. Off by default: watching it costs attention. */
   showClock: boolean;
-  /** What to find next, above the grid. */
-  showNext: boolean;
-  /** Dim cells once they are found. Off in the classic method. */
-  markFound: boolean;
+  level: Level;
+}
+
+/**
+ * How much help the table gives. Standard is the classic method: the player keeps count.
+ * Easy shows what to find next and dims what is found. Easy times are kept apart, since
+ * they are not comparable with standard ones.
+ */
+export const LEVELS = ["standard", "easy"] as const;
+export type Level = (typeof LEVELS)[number];
+
+/** A kind of table: results are compared only within one kind. */
+export interface Kind {
+  mode: Mode;
+  size: number;
+  /** Missing on records from before levels, which were all standard. */
+  level?: Level;
+}
+
+export function levelOf(kind: Kind): Level {
+  return kind.level ?? "standard";
 }
 
 /** One finished table. Version 1 of the record; see `exportHistory`. */
@@ -23,6 +40,8 @@ export interface Result {
   at: string;
   mode: Mode;
   size: number;
+  /** Missing on early records, which count as standard. */
+  level?: Level;
   seed: number;
   durationMs: number;
   errors: number;
@@ -40,8 +59,7 @@ export const DEFAULT_SETUP: Setup = {
   size: 5,
   fixation: true,
   showClock: false,
-  showNext: false,
-  markFound: false,
+  level: "standard",
 };
 
 interface FocusState {
@@ -89,8 +107,7 @@ export const useFocus = create<FocusState>()(
       partialize: (s) => ({ setup: s.setup, results: s.results }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<Pick<FocusState, "setup" | "results">>;
-        const setup = { ...DEFAULT_SETUP, ...p.setup };
-        if (!MODES.includes(setup.mode)) setup.mode = DEFAULT_SETUP.mode;
+        const setup = readSetup(p.setup);
         return {
           ...current,
           setup,
@@ -101,6 +118,19 @@ export const useFocus = create<FocusState>()(
   ),
 );
 
+/** A stored setup, keeping only what is known and valid. */
+function readSetup(stored: unknown): Setup {
+  const s = (typeof stored === "object" && stored !== null ? stored : {}) as Partial<Setup>;
+  const d = DEFAULT_SETUP;
+  return {
+    mode: MODES.includes(s.mode as Mode) ? (s.mode as Mode) : d.mode,
+    size: typeof s.size === "number" ? s.size : d.size,
+    fixation: typeof s.fixation === "boolean" ? s.fixation : d.fixation,
+    showClock: typeof s.showClock === "boolean" ? s.showClock : d.showClock,
+    level: LEVELS.includes(s.level as Level) ? (s.level as Level) : d.level,
+  };
+}
+
 function isResult(value: unknown): value is Result {
   const r = value as Result;
   return (
@@ -110,6 +140,7 @@ function isResult(value: unknown): value is Result {
     typeof r.at === "string" &&
     MODES.includes(r.mode) &&
     typeof r.size === "number" &&
+    (r.level === undefined || LEVELS.includes(r.level)) &&
     typeof r.durationMs === "number" &&
     typeof r.errors === "number" &&
     Array.isArray(r.splits) &&
@@ -117,13 +148,14 @@ function isResult(value: unknown): value is Result {
   );
 }
 
-/** Results are compared only with others of the same mode and grid size. */
-export function configKey(r: { mode: Mode; size: number }): string {
-  return `${r.mode}:${r.size}`;
+/** Results are compared only with others of the same mode, grid size and level. */
+export function configKey(kind: Kind): string {
+  return `${kind.mode}:${kind.size}:${levelOf(kind)}`;
 }
 
-export function sameConfig(results: readonly Result[], mode: Mode, size: number): Result[] {
-  return results.filter((r) => r.mode === mode && r.size === size);
+export function sameConfig(results: readonly Result[], kind: Kind): Result[] {
+  const key = configKey(kind);
+  return results.filter((r) => configKey(r) === key);
 }
 
 export interface Standing {
@@ -133,14 +165,9 @@ export interface Standing {
   count: number;
 }
 
-/** The player's own marks for one mode and size, leaving out `except`. */
-export function standing(
-  results: readonly Result[],
-  mode: Mode,
-  size: number,
-  except?: string,
-): Standing {
-  const same = sameConfig(results, mode, size).filter((r) => r.id !== except);
+/** The player's own marks for one kind of table, leaving out `except`. */
+export function standing(results: readonly Result[], kind: Kind, except?: string): Standing {
+  const same = sameConfig(results, kind).filter((r) => r.id !== except);
   const times = same.map((r) => r.durationMs);
   return {
     best: times.length ? Math.min(...times) : null,
