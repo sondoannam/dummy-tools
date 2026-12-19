@@ -602,8 +602,15 @@ export function backgroundById(id: string): Background {
   return BACKGROUNDS.find((b) => b.id === id) ?? BACKGROUNDS[0];
 }
 
-/** A small picture of the background for its button in the picker. */
+const thumbs = new Map<string, string>();
+
+/** A small picture of the background for its button in the picker, drawn once. */
 export function thumbnail(id: string): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="60" viewBox="0 0 96 60">${backgroundById(id).draw(96, 60, `t-${id}`)}</svg>`;
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  let url = thumbs.get(id);
+  if (!url) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="60" viewBox="0 0 96 60">${backgroundById(id).draw(96, 60, `t-${id}`)}</svg>`;
+    url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    thumbs.set(id, url);
+  }
+  return url;
 }
