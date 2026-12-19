@@ -393,7 +393,11 @@ export const BACKGROUNDS: Background[] = [
         const s = Math.min(w, h) * (0.008 + t * 0.03);
         const x = rand() * w;
         lights += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(s * 3.2).toFixed(1)}" fill="url(#${uid}-glow)"/>`;
-        lights += `<rect x="${(x - s * 0.15).toFixed(1)}" y="${(y + s * 0.6).toFixed(1)}" width="${(s * 0.3).toFixed(1)}" height="${(s * 4).toFixed(1)}" fill="#ffb347" opacity="0.18"/>`;
+        for (let k = 0; k < 3; k++) {
+          const ry = y + s * (0.9 + k * 0.9);
+          const rw = s * (0.9 - k * 0.2);
+          lights += `<rect x="${(x - rw / 2).toFixed(1)}" y="${ry.toFixed(1)}" width="${rw.toFixed(1)}" height="${(s * 0.18).toFixed(1)}" rx="${(s * 0.09).toFixed(1)}" fill="#ffb347" opacity="${(0.32 - k * 0.09).toFixed(2)}"/>`;
+        }
         lights += `<rect x="${(x - s / 2).toFixed(1)}" y="${(y - s * 0.6).toFixed(1)}" width="${s.toFixed(1)}" height="${(s * 1.1).toFixed(1)}" rx="${(s * 0.3).toFixed(1)}" fill="#ffcf73"/>`;
       }
       return (
