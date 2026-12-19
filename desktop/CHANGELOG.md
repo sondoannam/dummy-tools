@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.6.0](https://github.com/sondoannam/dummy-tools/compare/desktop-v0.5.0...desktop-v0.6.0) (2026-12-19)
+
+
+### Features
+
+* **chup:** a hero you can type into, a reel of pictures and a section for agents ([#50](https://github.com/sondoannam/dummy-tools/issues/50)) ([a106f12](https://github.com/sondoannam/dummy-tools/commit/a106f12865b1af2b7b9b6d72e4cb2dbffff2773a))
+* **chupcode:** pictures of code from the terminal and over MCP ([#49](https://github.com/sondoannam/dummy-tools/issues/49)) ([ed332fd](https://github.com/sondoannam/dummy-tools/commit/ed332fd64cc8c90e131a62d4f184d3a2af969458))
+* **chup:** free website that turns code or a GitHub link into a picture ([#46](https://github.com/sondoannam/dummy-tools/issues/46)) ([4356e35](https://github.com/sondoannam/dummy-tools/commit/4356e35835a282854f7ea116c0bda17cc7db442c))
+* **snap:** 18 new backgrounds, grouped in the picker ([#47](https://github.com/sondoannam/dummy-tools/issues/47)) ([d25a2fc](https://github.com/sondoannam/dummy-tools/commit/d25a2fc7f4b840cd36d5a976da5463f84497aeb8))
+
 ## [0.5.0](https://github.com/sondoannam/dummy-tools/compare/desktop-v0.4.0...desktop-v0.5.0) (2026-12-18)
 
 
