@@ -267,7 +267,7 @@ export function App() {
         <a className="brand" href="/" aria-label="Chụp, home">
           <img
             className="brand-mark"
-            src="/brand/chup-wordmark-light.svg"
+            src={`${import.meta.env.BASE_URL}brand/chup-wordmark-light.svg`}
             alt=""
             width={61}
             height={30}
