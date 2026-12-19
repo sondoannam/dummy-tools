@@ -18,8 +18,10 @@
       "@snap/*": ["../desktop/src/modules/snap/*"],
       "@/lib/rpc": ["src/shims/rpc.ts"],
       "@tauri-apps/api/core": ["src/shims/tauri.ts"],
-      "shiki": ["node_modules/shiki"],
-      "shiki/*": ["node_modules/shiki/*"],
+      "shiki": ["node_modules/shiki/dist/index.d.mts"],
+      "shiki/core": ["node_modules/shiki/dist/core.d.mts"],
+      "shiki/engine/javascript": ["node_modules/shiki/dist/engine-javascript.d.mts"],
+      "shiki/*": ["node_modules/shiki/dist/*"],
       "@fontsource/*": ["node_modules/@fontsource/*"]
     }
   },
