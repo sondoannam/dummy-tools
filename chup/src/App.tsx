@@ -44,7 +44,6 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [flash, setFlash] = useState(0);
   const [dropping, setDropping] = useState(false);
-  const thanked = useRef(false);
 
   const set = useCallback((patch: Partial<Shot>) => setShot((s) => ({ ...s, ...patch })), []);
   const say = useCallback((text: string) => {
@@ -164,27 +163,20 @@ export function App() {
     const r = await draw(true, "chup");
     return toPng(r.svg, r.width, r.height, 2);
   };
-  const thank = (done: string) => {
-    if (thanked.current) say(done);
-    else {
-      thanked.current = true;
-      say(`${done} Chụp is free; if it helps you, the Support menu keeps it going.`);
-    }
-  };
 
   const copyImage = async () => {
     setFlash((n) => n + 1);
-    if (await copyPng(png())) thank("Copied the picture.");
+    if (await copyPng(png())) say("Copied the picture.");
     else say("This browser cannot copy pictures. Use Save PNG instead.");
   };
   const savePng = async () => {
     download(await png(), name("png"));
-    thank("Saved the PNG.");
+    say("Saved the PNG.");
   };
   const saveSvg = async () => {
     const r = await draw(true, "chup");
     download(new Blob([r.svg], { type: "image/svg+xml" }), name("svg"));
-    thank("Saved the SVG.");
+    say("Saved the SVG.");
   };
   const copyLink = async () => {
     const hash = await encodeShot(shot);
@@ -282,8 +274,7 @@ export function App() {
           </button>
           <div id="support" popover="auto" className="pop support">
             <p>
-              Chụp is free and stays free. If it saved you some time, you can buy its maker a
-              coffee.
+              Chụp is free and open source. Sponsorship pays for its upkeep.
             </p>
             <ul>
               {SUPPORT.githubSponsors ? (
@@ -534,13 +525,18 @@ export function App() {
       </main>
 
       <footer className="foot">
-        <p>
-          <span lang="vi">Chụp</span> is Vietnamese for taking a photo. A free tool from{" "}
-          <a href={DUMMIE} target="_blank" rel="noreferrer">
-            Dummie
+        <span>Chụp</span>
+        <nav aria-label="Project">
+          <a className="foot-link" href={REPO} target="_blank" rel="noreferrer">
+            Source
           </a>
-          , made in Vietnam.
-        </p>
+          <a className="foot-link" href={`${REPO}/blob/main/LICENSE`} target="_blank" rel="noreferrer">
+            MIT License
+          </a>
+          <a className="foot-link" href={DUMMIE} target="_blank" rel="noreferrer">
+            Dummie desktop app
+          </a>
+        </nav>
       </footer>
 
       <div className="toast" role="status" aria-live="polite">
