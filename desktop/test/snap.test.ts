@@ -161,4 +161,20 @@ describe("snap", () => {
     expect(plain).not.toContain('opacity="0.32"');
     expect(renderSnap(code, { ...look, marks: [] }, measure).svg).toBe(plain);
   });
+
+  it("places each piece of a line as its own text when asked", async () => {
+    const code = await highlight('let s = "ab";', "typescript", "github-dark");
+    const split = (t: string) => (t.includes("ab") ? t.split(/(ab)/).filter(Boolean) : [t]);
+    const { svg } = renderSnap(code, { ...look, lineNumbers: false }, measure, {
+      fontFamily: "Server Mono",
+      pieces: split,
+    });
+    expect(svg).toContain("font-family=\"'Server Mono', 'Atkinson Hyperlegible Mono'");
+    const xs = [...svg.matchAll(/<text x="([\d.]+)" y="[\d.]+" xml:space="preserve">/g)].map((m) =>
+      Number(m[1]),
+    );
+    expect(xs.length).toBeGreaterThan(3);
+    expect(xs).toEqual([...xs].sort((a, b) => a - b));
+    expect(svg).toContain(">ab</tspan></text>");
+  });
 });
