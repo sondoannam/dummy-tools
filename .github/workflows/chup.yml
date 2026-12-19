@@ -1,18 +1,21 @@
 name: Chụp
 
-# The Chụp website in chup/: types, tests and a production build. It draws pictures with
-# the desktop app's Snap module, so a change there runs this too.
+# The Chụp website in chup/ and the chupcode CLI and MCP server in chupcode/: types, tests and
+# a production build. Both draw pictures with the desktop app's Snap module, so a change there
+# runs this too.
 
 on:
   push:
     branches: [main, master]
     paths:
       - chup/**
+      - chupcode/**
       - desktop/src/modules/snap/**
       - .github/workflows/chup.yml
   pull_request:
     paths:
       - chup/**
+      - chupcode/**
       - desktop/src/modules/snap/**
       - .github/workflows/chup.yml
   workflow_dispatch:
@@ -40,3 +43,28 @@ jobs:
           cache-dependency-path: chup/package-lock.json
       - run: npm ci
       - run: npm run check
+
+  chupcode:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        working-directory: chupcode
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: chupcode/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - name: Draw a picture with the built CLI
+        shell: bash
+        run: |
+          node dist/cli.js src/draw.ts -o "$RUNNER_TEMP/draw.png" -b karsts -l 2-4 -n
+          test -s "$RUNNER_TEMP/draw.png"

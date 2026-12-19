@@ -18,8 +18,9 @@ import { EDITOR_HREF, IN_PREVIEW, PENDING_KEY } from "./config";
 import { Editor } from "./Editor";
 import { fetchGithubFile, GithubError, type GithubFile, pageUrl, parseGithubLink } from "./github";
 import { Inspector, type Scale } from "./Inspector";
+import { lookOf } from "./look";
 import { SAMPLE } from "./sample";
-import { decodeShot, encodeShot, FIRST, MAX_LINK, type Shot, SIZES, unshareable } from "./share";
+import { decodeShot, encodeShot, FIRST, MAX_LINK, type Shot, unshareable } from "./share";
 
 const MAX_SIDE = 16_000;
 const TOO_BIG = "This picture is too tall for a PNG. Save it as SVG, or show fewer lines.";
@@ -57,7 +58,6 @@ export function Studio() {
 
   const detected = useMemo(() => detectLang(shot.code), [shot.code]);
   const lang: CodeLang = shot.lang === "auto" ? detected : shot.lang;
-  const size = SIZES.find((s) => s.id === shot.size)?.size ?? null;
 
   // Every change to the code bumps this. Work that finishes later (a GitHub fetch, a share
   // link, a dropped file) only lands if nothing changed the code while it ran.
@@ -164,28 +164,13 @@ export function Studio() {
       const hl = await highlight(shot.code || " ", lang, shot.theme);
       const measure = await monoMeasurer(shot.fontSize);
       const fontCss = withFont ? await embeddedFontCss() : undefined;
-      return renderSnap(
-        hl,
-        {
-          background: shot.background,
-          frame: shot.frame,
-          padding: shot.padding,
-          fontSize: shot.fontSize,
-          lineNumbers: shot.lineNumbers,
-          title: shot.title,
-          shadow: shot.shadow,
-          photoBlur: 0,
-          photoDim: 0,
-          size,
-          marks: shot.marks,
-          markStyle: shot.markStyle,
-          maxWidth: size ? undefined : shot.width,
-        },
-        measure,
-        { uid, fontCss, credit: shot.credit ? creditFor(shot.background) : null },
-      );
+      return renderSnap(hl, lookOf(shot), measure, {
+        uid,
+        fontCss,
+        credit: shot.credit ? creditFor(shot.background) : null,
+      });
     },
-    [shot, lang, size],
+    [shot, lang],
   );
 
   useEffect(() => {

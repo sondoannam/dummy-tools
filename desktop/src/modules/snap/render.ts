@@ -64,7 +64,20 @@ export function renderSnap(
   code: Highlighted,
   look: SnapLook,
   measure: (text: string) => number,
-  options: { uid?: string; fontCss?: string; photo?: Photo | null; credit?: Credit | null } = {},
+  options: {
+    uid?: string;
+    fontCss?: string;
+    /** The mono font's family name where it differs, as when a server loads the files itself. */
+    fontFamily?: string;
+    /**
+     * Splits a line into pieces that each get their own text element, placed by `measure`.
+     * Some renderers pick one font for a whole text element, so a line with a letter the
+     * mono font lacks would otherwise be drawn entirely in the fallback font.
+     */
+    pieces?: (text: string) => string[];
+    photo?: Photo | null;
+    credit?: Credit | null;
+  } = {},
 ): Rendered {
   const uid = options.uid ?? "snap";
   const { fontSize, frame, padding } = look;
@@ -209,7 +222,8 @@ export function renderSnap(
       }
     });
   }
-  parts.push(`<g font-family="${FONT_STACK}" font-size="${fontSize}" style="white-space:pre">`);
+  const mono = options.fontFamily ? `'${options.fontFamily}', ${FONT_STACK}` : FONT_STACK;
+  parts.push(`<g font-family="${mono}" font-size="${fontSize}" style="white-space:pre">`);
   rows.forEach((row, i) => {
     const y = top + i * lineHeight + lineHeight * 0.72;
     const faded = style === "focus" && !marked.has(row.src);
@@ -219,7 +233,19 @@ export function renderSnap(
         `<text x="${padX + gutter - 18}" y="${y}" text-anchor="end" fill="${withAlpha(code.fg, 0.35)}">${row.n}</text>`,
       );
     }
-    if (row.tokens.length > 0) {
+    if (row.tokens.length > 0 && options.pieces) {
+      let before = "";
+      for (const t of row.tokens) {
+        for (const piece of options.pieces(t.content)) {
+          if (piece.trim()) {
+            const x = (padX + gutter + measure(before)).toFixed(2);
+            const one = span({ ...t, content: piece });
+            parts.push(`<text x="${x}" y="${y}" xml:space="preserve">${one}</text>`);
+          }
+          before += piece;
+        }
+      }
+    } else if (row.tokens.length > 0) {
       const spans = row.tokens.map(span).join("");
       parts.push(`<text x="${padX + gutter}" y="${y}" xml:space="preserve">${spans}</text>`);
     }

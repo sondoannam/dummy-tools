@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["node"],
+    "baseUrl": ".",
+    "paths": {
+      "@snap/*": ["../desktop/src/modules/snap/*"],
+      "@chup/*": ["../chup/src/*"],
+      "@/lib/rpc": ["../chup/src/shims/rpc.ts"],
+      "@tauri-apps/api/core": ["../chup/src/shims/tauri.ts"],
+      "shiki": ["node_modules/shiki/dist/index.d.mts"],
+      "shiki/core": ["node_modules/shiki/dist/core.d.mts"],
+      "shiki/engine/javascript": ["node_modules/shiki/dist/engine-javascript.d.mts"],
+      "shiki/*": ["node_modules/shiki/dist/*"]
+    }
+  },
+  "include": ["src", "test", "vitest.config.ts"]
+}
