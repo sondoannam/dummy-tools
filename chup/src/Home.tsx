@@ -214,19 +214,34 @@ export function Home() {
     setLook(l);
   };
 
+  // Keeps the code to what the stage holds without wrapping, so the text field and the picture keep the same rows.
+  const fitStage = useCallback(
+    (text: string) => {
+      const lines = text.replace(/\t/g, "  ").split("\n");
+      const kept = lines.slice(0, STAGE_LINES).map((l) => l.slice(0, maxCols));
+      const cut =
+        lines.length > STAGE_LINES || lines.some((l, i) => i < STAGE_LINES && l.length > maxCols);
+      if (cut)
+        setNote(
+          `This picture holds ${STAGE_LINES} lines of up to ${maxCols} characters. The editor takes any length.`,
+        );
+      return { kept: kept.join("\n"), cut };
+    },
+    [maxCols],
+  );
+
   const type = (text: string) => {
     setTouched(true);
-    const lines = text.replace(/\t/g, "  ").split("\n");
-    const kept = lines.slice(0, STAGE_LINES).map((l) => l.slice(0, maxCols));
-    const cut =
-      lines.length > STAGE_LINES || lines.some((l, i) => i < STAGE_LINES && l.length > maxCols);
-    setNote(
-      cut
-        ? `This picture holds ${STAGE_LINES} lines of up to ${maxCols} characters. The editor takes any length.`
-        : null,
-    );
-    setCode(kept.join("\n"));
+    const { kept, cut } = fitStage(text);
+    if (!cut) setNote(null);
+    setCode(kept);
   };
+
+  // A narrower stage (say, after a resize) holds fewer characters, so code typed earlier is cut again.
+  useEffect(() => {
+    const { kept, cut } = fitStage(code);
+    if (cut) setCode(kept);
+  }, [fitStage, code]);
 
   const copy = async () => {
     setTouched(true);
