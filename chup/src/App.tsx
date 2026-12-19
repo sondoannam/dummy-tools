@@ -361,10 +361,13 @@ export function Studio() {
     const x0 = e.clientX;
     const p0 = shot.padding;
     setDragging(p0);
-    // The whole drag is one step to undo.
-    remember();
+    // The whole drag is one step to undo, recorded once the padding first changes.
+    let moved = false;
     const move = (ev: globalThis.PointerEvent) => {
       const next = Math.round(Math.min(160, Math.max(0, p0 + (ev.clientX - x0) * side * ratio)));
+      if (next === p0 && !moved) return;
+      if (!moved) remember();
+      moved = true;
       set({ padding: next }, true);
     };
     const up = () => {
