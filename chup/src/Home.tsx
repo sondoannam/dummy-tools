@@ -1,6 +1,6 @@
 import { copyPng, embeddedFontCss, monoMeasurer, toPng } from "@snap/export";
 import { highlight, type ThemeId } from "@snap/highlight";
-import { type Frame, type Rendered, renderSnap, type SnapLook } from "@snap/render";
+import { type Frame, type Rendered, renderSnap } from "@snap/render";
 import {
   type CSSProperties,
   type FormEvent,
@@ -90,6 +90,8 @@ export function Home() {
   const [fg, setFg] = useState("#c0caf5");
   const [touched, setTouched] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [maxCols, setMaxCols] = useState(80);
   const [link, setLink] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const reduced = useReducedMotion();
@@ -102,21 +104,36 @@ export function Home() {
     return () => q.removeEventListener("change", on);
   }, []);
 
-  const lookOf = useCallback(
-    (l: Look): SnapLook => ({
-      background: l.background,
-      frame: l.frame,
-      padding: STAGE.padding,
-      fontSize: 18,
-      lineNumbers: true,
-      title: l.frame === "none" ? "" : "debounce.ts",
-      shadow: true,
-      photoBlur: 0,
-      photoDim: 0,
-      size: { w: STAGE.w, h: STAGE.h },
-      marks: MARKS,
-      markStyle: "highlight",
-    }),
+  // Draws the hero's picture for a look and some code, with the font inside when it is saved.
+  const drawHero = useCallback(
+    async (l: Look, text: string, withFont: boolean) => {
+      const hl = await highlight(text || " ", "typescript", l.theme);
+      const measure = await monoMeasurer(18);
+      const fontCss = withFont ? await embeddedFontCss() : undefined;
+      const r = renderSnap(
+        hl,
+        {
+          background: l.background,
+          frame: l.frame,
+          padding: STAGE.padding,
+          fontSize: 18,
+          lineNumbers: true,
+          title: l.frame === "none" ? "" : "debounce.ts",
+          shadow: true,
+          photoBlur: 0,
+          photoDim: 0,
+          size: { w: STAGE.w, h: STAGE.h },
+          // The sample's marked lines only make sense for the sample.
+          marks: text === DEMO_CODE ? MARKS : [],
+          markStyle: "highlight",
+        },
+        measure,
+        { uid: `hero-${l.id}-${STAGE.w}`, fontCss, credit: creditFor(l.background) },
+      );
+      // The widest line that fits without wrapping, so the text field never wraps differently.
+      const room = STAGE.w - STAGE.padding * 2 - 44 - (measure("99") + 18);
+      return { r, hl, cols: Math.max(20, Math.floor(room / measure("0"))) };
+    },
     [STAGE],
   );
 
@@ -126,15 +143,11 @@ export function Home() {
     const t = window.setTimeout(
       async () => {
         try {
-          const hl = await highlight(code || " ", "typescript", look.theme);
-          const measure = await monoMeasurer(18);
-          const r = renderSnap(hl, lookOf(look), measure, {
-            uid: `hero-${look.id}-${STAGE.w}`,
-            credit: creditFor(look.background),
-          });
+          const { r, hl, cols } = await drawHero(look, code, false);
           if (!live) return;
           setBox(r.text);
           setFg(hl.fg);
+          setMaxCols(cols);
           setLayers((old) => {
             const top = old.at(-1);
             if (top && top.key === look.id)
@@ -151,7 +164,7 @@ export function Home() {
       live = false;
       window.clearTimeout(t);
     };
-  }, [look, code, lookOf, STAGE.w]);
+  }, [look, code, drawHero]);
 
   // The faded-out picture leaves once the new one is fully in.
   useEffect(() => {
@@ -181,7 +194,7 @@ export function Home() {
       theme: look.theme,
       background: look.background,
       frame: look.frame,
-      padding: 56,
+      padding: STAGE.padding,
       fontSize: 18,
       lineNumbers: true,
       title: look.frame === "none" ? "" : "debounce.ts",
@@ -194,7 +207,7 @@ export function Home() {
     return () => {
       live = false;
     };
-  }, [look, code]);
+  }, [look, code, STAGE.padding]);
 
   const pick = (l: Look) => {
     setTouched(true);
@@ -203,24 +216,28 @@ export function Home() {
 
   const type = (text: string) => {
     setTouched(true);
-    setCode(text.replace(/\t/g, "  ").split("\n").slice(0, STAGE_LINES).join("\n"));
+    const lines = text.replace(/\t/g, "  ").split("\n");
+    const kept = lines.slice(0, STAGE_LINES).map((l) => l.slice(0, maxCols));
+    const cut =
+      lines.length > STAGE_LINES || lines.some((l, i) => i < STAGE_LINES && l.length > maxCols);
+    setNote(
+      cut
+        ? `This picture holds ${STAGE_LINES} lines of up to ${maxCols} characters. The editor takes any length.`
+        : null,
+    );
+    setCode(kept.join("\n"));
   };
 
   const copy = async () => {
     setTouched(true);
-    const top = layers.at(-1);
-    if (!top) return;
     const el = stage.current;
     if (el) {
       el.classList.remove("flash");
       void el.offsetWidth;
       el.classList.add("flash");
     }
-    const job = (async () => {
-      const css = await embeddedFontCss();
-      const svg = top.svg.replace(/(<svg[^>]*>)/, `$1<style>${css}</style>`);
-      return toPng(svg, STAGE.w, STAGE.h, 2);
-    })();
+    // Drawn afresh, so the copy matches what is on screen even mid-redraw.
+    const job = drawHero(look, code, true).then(({ r }) => toPng(r.svg, r.width, r.height, 2));
     const ok = await copyPng(job);
     setCopied(
       ok
@@ -363,7 +380,7 @@ export function Home() {
             </div>
           </div>
           <p className="stage-hint" aria-live="polite">
-            {copied ?? "Click the code and type. The picture follows."}
+            {copied ?? note ?? "Click the code and type. The picture follows."}
           </p>
         </div>
       </section>

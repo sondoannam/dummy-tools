@@ -130,6 +130,12 @@ function useExamples(): Record<string, string> {
   return svgs;
 }
 
+const MCP_CONFIG = `{
+  "mcpServers": {
+    "chupcode": { "command": "npx", "args": ["-y", "chupcode", "mcp"] }
+  }
+}`;
+
 const QUESTIONS: { q: string; a: string }[] = [
   {
     q: "Is it really free?",
@@ -237,11 +243,17 @@ export function Landing() {
             </pre>
           </div>
           <div className="term">
-            <p className="term-label">Claude Code, or any MCP client</p>
+            <p className="term-label">Claude Code</p>
             <pre className="term-body">
               <code>
                 <span className="term-dim">$ </span>claude mcp add chupcode -- npx -y chupcode mcp
               </code>
+            </pre>
+          </div>
+          <div className="term">
+            <p className="term-label">Cursor, Claude Desktop and other MCP clients</p>
+            <pre className="term-body">
+              <code>{MCP_CONFIG}</code>
             </pre>
           </div>
           <ul className="agent-tools">
