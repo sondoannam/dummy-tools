@@ -2,6 +2,7 @@ import { BACKGROUNDS, type Background, backgroundById, thumbnail } from "@snap/b
 import { highlight, THEMES, type ThemeId } from "@snap/highlight";
 import type { Frame } from "@snap/render";
 import { type ReactNode, useEffect, useState } from "react";
+import { PRESETS } from "./presets";
 import { type Shot, SIZES } from "./share";
 
 const FRAMES: { id: Frame; title: string }[] = [
@@ -182,6 +183,42 @@ export function Inspector({
   const swatches = useThemeSwatches();
   return (
     <aside className="inspector" aria-label="Picture settings">
+      <Section title="Looks">
+        <fieldset className="presets">
+          <legend className="sr-only">Looks</legend>
+          {PRESETS.map((p) => {
+            const sw = swatches[p.theme];
+            const on =
+              shot.theme === p.theme && shot.background === p.background && shot.frame === p.frame;
+            return (
+              <label key={p.id} className="preset" title={p.title}>
+                <input
+                  className="pick"
+                  type="radio"
+                  name="preset"
+                  checked={on}
+                  onChange={() => {
+                    const padding = shot.background === "none" ? 64 : shot.padding;
+                    set({ theme: p.theme, background: p.background, frame: p.frame, padding });
+                  }}
+                />
+                <span
+                  className="preset-face"
+                  style={{ backgroundImage: `url("${thumbnail(p.background)}")` }}
+                >
+                  <span className="preset-window" style={{ background: sw?.bg ?? "#1e1e2e" }}>
+                    {(sw?.inks ?? []).slice(0, 3).map((c, i) => (
+                      <i key={c} style={{ background: c, width: `${[70, 45, 58][i]}%` }} />
+                    ))}
+                  </span>
+                </span>
+                <span className="preset-name">{p.title}</span>
+              </label>
+            );
+          })}
+        </fieldset>
+      </Section>
+
       <Section title="Theme">
         <div className="themes" role="radiogroup" aria-label="Theme">
           {THEMES.map((t) => {
