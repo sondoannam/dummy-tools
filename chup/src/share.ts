@@ -23,6 +23,8 @@ export interface Shot {
   /** Source lines called out in the picture, and how. */
   marks: number[];
   markStyle: "highlight" | "focus";
+  /** Widest the window may get when the picture fits the code; longer lines wrap. */
+  width: number;
 }
 
 export const SIZES = [
@@ -48,6 +50,7 @@ export const FIRST: Shot = {
   credit: true,
   marks: [],
   markStyle: "highlight",
+  width: 880,
 };
 
 const PREFIX = "s=";
@@ -126,6 +129,7 @@ export function clean(input: unknown): Shot {
           .slice(0, 2000)
       : FIRST.marks,
     markStyle: oneOf(o.markStyle, ["highlight", "focus"] as const, FIRST.markStyle),
+    width: num(o.width, 400, 1600, FIRST.width),
   };
 }
 

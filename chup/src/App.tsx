@@ -13,11 +13,11 @@ import {
   useState,
 } from "react";
 import { creditFor } from "./brand";
-import { DUMMIE, REPO, SUPPORT } from "./config";
+import { Footer, TopBar } from "./Chrome";
+import { EDITOR_HREF, IN_PREVIEW, PENDING_KEY } from "./config";
 import { Editor } from "./Editor";
 import { fetchGithubFile, GithubError, type GithubFile, pageUrl, parseGithubLink } from "./github";
 import { Inspector, type Scale } from "./Inspector";
-import { Landing } from "./Landing";
 import { SAMPLE } from "./sample";
 import { decodeShot, encodeShot, FIRST, MAX_LINK, type Shot, SIZES } from "./share";
 
@@ -33,7 +33,7 @@ function editable(target: EventTarget | null): boolean {
 
 const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
-export function App() {
+export function Studio() {
   const [shot, setShot] = useState<Shot>({ ...FIRST, code: SAMPLE });
   const [source, setSource] = useState<Source | null>(null);
   const [rendered, setRendered] = useState<Rendered | null>(null);
@@ -84,7 +84,14 @@ export function App() {
       });
       return;
     }
-    if (pathname.length > 1) {
+    const pending = sessionStorage.getItem(PENDING_KEY);
+    if (pending) {
+      sessionStorage.removeItem(PENDING_KEY);
+      const file = parseGithubLink(pending);
+      if (file) openGithub(file);
+      return;
+    }
+    if (pathname.length > 1 && pathname !== "/editor") {
       const file = parseGithubLink(pathname + hash);
       if (file) openGithub(file);
       else setProblem("This address is not a GitHub file. Paste a link to a file above.");
@@ -139,6 +146,7 @@ export function App() {
           size,
           marks: shot.marks,
           markStyle: shot.markStyle,
+          maxWidth: size ? undefined : shot.width,
         },
         measure,
         { uid, fontCss, credit: shot.credit ? creditFor(shot.background) : null },
@@ -193,14 +201,16 @@ export function App() {
   };
   const copyLink = async () => {
     const hash = await encodeShot(shot);
-    const url = `${window.location.origin}/${hash}`;
+    const url = IN_PREVIEW
+      ? `${window.location.href.split("#")[0]}${hash}`
+      : `${window.location.origin}${EDITOR_HREF}${hash}`;
     if (url.length > MAX_LINK) {
       say("This code is too long for a link. Share the picture instead.");
       return;
     }
     try {
       await navigator.clipboard.writeText(url);
-      window.history.replaceState(null, "", `/${hash}`);
+      if (!IN_PREVIEW) window.history.replaceState(null, "", `${EDITOR_HREF}${hash}`);
       say("Copied a link that opens this picture.");
     } catch {
       say("This browser blocked copying the link.");
@@ -265,10 +275,6 @@ export function App() {
 
   const langLabel = LANGS.find((x) => x.id === detected)?.title ?? detected;
   const shortcut = mac ? "⌘⇧C" : "Ctrl+Shift+C";
-  const support = [
-    SUPPORT.githubSponsors && { href: SUPPORT.githubSponsors, title: "GitHub Sponsors" },
-    SUPPORT.kofi && { href: SUPPORT.kofi, title: "Ko-fi" },
-  ].filter(Boolean) as { href: string; title: string }[];
 
   return (
     <div className="page" {...drop}>
@@ -278,16 +284,7 @@ export function App() {
         </div>
       ) : null}
 
-      <header className="top">
-        <a className="brand" href="/" aria-label="Chụp home">
-          <img
-            className="brand-mark"
-            src={`${import.meta.env.BASE_URL}brand/chup-wordmark-light.svg`}
-            alt=""
-            width={57}
-            height={28}
-          />
-        </a>
+      <TopBar>
         <form className="linkbar" onSubmit={submitLink}>
           <label htmlFor="link" className="sr-only">
             GitHub file link
@@ -309,43 +306,13 @@ export function App() {
             {loading ? "Opening…" : "Open"}
           </button>
         </form>
-        <nav className="top-links" aria-label="Chụp">
-          <a className="top-link" href={REPO} target="_blank" rel="noreferrer">
-            GitHub
-          </a>
-          <button type="button" className="top-link support-button" popoverTarget="support">
-            Support
-          </button>
-          <div id="support" popover="auto" className="pop">
-            <p className="pop-text">
-              Chụp is free and open source. Sponsorship pays for its upkeep.
-            </p>
-            {support.length > 0 ? (
-              <ul>
-                {support.map((s) => (
-                  <li key={s.href}>
-                    <a className="pop-link" href={s.href} target="_blank" rel="noreferrer">
-                      {s.title}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-        </nav>
-      </header>
+      </TopBar>
 
-      <div className="intro">
-        <h1>Turn code into a picture.</h1>
-        <p className="intro-text">
-          Paste code, drop a file or open one from GitHub. It all happens in your browser.
+      {problem ? (
+        <p className="problem" role="alert">
+          {problem}
         </p>
-        {problem ? (
-          <p className="problem" role="alert">
-            {problem}
-          </p>
-        ) : null}
-      </div>
+      ) : null}
 
       <main className="studio">
         <section className="pane code-pane" aria-label="Code">
@@ -447,33 +414,7 @@ export function App() {
         />
       </main>
 
-      <Landing />
-
-      <footer className="foot">
-        <img
-          className="foot-mark"
-          src={`${import.meta.env.BASE_URL}brand/chup-wordmark-light.svg`}
-          alt="Chụp"
-          width={45}
-          height={22}
-        />
-        <nav className="foot-nav" aria-label="Project">
-          <a className="foot-link" href={REPO} target="_blank" rel="noreferrer">
-            Source
-          </a>
-          <a
-            className="foot-link"
-            href={`${REPO}/blob/main/LICENSE`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            MIT License
-          </a>
-          <a className="foot-link" href={DUMMIE} target="_blank" rel="noreferrer">
-            Dummie desktop app
-          </a>
-        </nav>
-      </footer>
+      <Footer />
 
       <div className="mobile-bar">
         <button type="button" className="ghost" onClick={savePng}>

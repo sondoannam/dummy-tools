@@ -289,6 +289,18 @@ export function Inspector({
             ))}
           </select>
         </div>
+        {shot.size === "auto" ? (
+          <Slider
+            id="width"
+            label="Width"
+            value={shot.width}
+            min={400}
+            max={1600}
+            step={20}
+            unit="px"
+            onChange={(width) => set({ width })}
+          />
+        ) : null}
         <Slider
           id="padding"
           label="Padding"
