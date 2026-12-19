@@ -124,4 +124,17 @@ describe("snap", () => {
     const bare = renderSnap(code, { ...look, padding: 0 }, measure, { credit });
     expect(bare.svg).not.toContain('id="mark"');
   });
+
+  it("calls out marked lines with a band, or fades the others", async () => {
+    const code = await highlight("a\nb\nc\nd", "text", "nord");
+    const plain = renderSnap(code, look, measure).svg;
+    const band = renderSnap(code, { ...look, marks: [2, 3] }, measure).svg;
+    // One run of two marked lines: one band and one edge bar.
+    expect(band.match(/width="3"/g)).toHaveLength(1);
+    expect(band).not.toContain('opacity="0.32"');
+    const focus = renderSnap(code, { ...look, marks: [2], markStyle: "focus" }, measure).svg;
+    expect(focus.match(/<g opacity="0.32">/g)).toHaveLength(3);
+    expect(plain).not.toContain('opacity="0.32"');
+    expect(renderSnap(code, { ...look, marks: [] }, measure).svg).toBe(plain);
+  });
 });

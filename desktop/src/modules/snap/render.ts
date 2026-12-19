@@ -24,6 +24,12 @@ export interface SnapLook {
   photoDim: number;
   /** A fixed picture size in px at 1x. null fits the picture to the code. */
   size: { w: number; h: number } | null;
+  /**
+   * Source line numbers to call out. "highlight" lays a band under them; "focus" fades every
+   * other line. Empty or missing leaves all lines alike.
+   */
+  marks?: number[];
+  markStyle?: "highlight" | "focus";
 }
 
 /**
@@ -67,7 +73,7 @@ export function renderSnap(
   const titleRoom = look.title && frame !== "none" ? measure(look.title) * 0.9 + 180 : 0;
   const rowWidth = (row: ThemedToken[]) => measure(row.map((t) => t.content).join(""));
 
-  let rows: Row[] = lines.map((tokens, i) => ({ tokens, n: i + 1 }));
+  let rows: Row[] = lines.map((tokens, i) => ({ tokens, n: i + 1, src: i + 1 }));
   let width: number;
   let height: number;
   let winW: number;
@@ -79,7 +85,11 @@ export function renderSnap(
     const room = Math.max(240, width - padding * 2);
     const textRoom = Math.max(60, room - gutter - padX * 2);
     rows = lines.flatMap((tokens, i) =>
-      wrap(tokens, textRoom, measure).map((t, k) => ({ tokens: t, n: k === 0 ? i + 1 : null })),
+      wrap(tokens, textRoom, measure).map((t, k) => ({
+        tokens: t,
+        n: k === 0 ? i + 1 : null,
+        src: i + 1,
+      })),
     );
     const widest = Math.max(0, ...rows.map((r) => rowWidth(r.tokens)));
     winW = Math.ceil(Math.min(room, Math.max(280, titleRoom, widest + gutter + padX * 2)));
@@ -159,17 +169,42 @@ export function renderSnap(
   }
 
   const top = bar + padY;
+  const marked = new Set(look.marks ?? []);
+  const style = marked.size > 0 ? (look.markStyle ?? "highlight") : null;
+  if (style === "highlight") {
+    // One band per run of marked rows, edge to edge, with a thin bar on the left.
+    const band = withAlpha(code.fg, code.light ? 0.08 : 0.09);
+    const edge = withAlpha(code.fg, 0.5);
+    let start = -1;
+    rows.forEach((row, i) => {
+      const on = marked.has(row.src);
+      if (on && start < 0) start = i;
+      const last = i === rows.length - 1;
+      if (start >= 0 && (!on || last)) {
+        const end = on && last ? i + 1 : i;
+        const y = top + start * lineHeight;
+        const h = (end - start) * lineHeight;
+        parts.push(`<rect x="0" y="${y}" width="${winW}" height="${h}" fill="${band}"/>`);
+        parts.push(`<rect x="0" y="${y}" width="3" height="${h}" fill="${edge}"/>`);
+        start = -1;
+      }
+    });
+  }
   parts.push(`<g font-family="${FONT_STACK}" font-size="${fontSize}" style="white-space:pre">`);
   rows.forEach((row, i) => {
     const y = top + i * lineHeight + lineHeight * 0.72;
+    const faded = style === "focus" && !marked.has(row.src);
+    if (faded) parts.push('<g opacity="0.32">');
     if (look.lineNumbers && row.n !== null) {
       parts.push(
         `<text x="${padX + gutter - 18}" y="${y}" text-anchor="end" fill="${withAlpha(code.fg, 0.35)}">${row.n}</text>`,
       );
     }
-    if (row.tokens.length === 0) return;
-    const spans = row.tokens.map(span).join("");
-    parts.push(`<text x="${padX + gutter}" y="${y}" xml:space="preserve">${spans}</text>`);
+    if (row.tokens.length > 0) {
+      const spans = row.tokens.map(span).join("");
+      parts.push(`<text x="${padX + gutter}" y="${y}" xml:space="preserve">${spans}</text>`);
+    }
+    if (faded) parts.push("</g>");
   });
   parts.push("</g></g>");
   // The credit sits under the window, at the right, only where the background leaves room.
@@ -210,6 +245,8 @@ interface Row {
   tokens: ThemedToken[];
   /** The source line number, on the first row of a wrapped line only. */
   n: number | null;
+  /** The source line this row belongs to, on every row of a wrapped line. */
+  src: number;
 }
 
 /** Splits a line into rows no wider than `room`, at the last space when there is one. */
