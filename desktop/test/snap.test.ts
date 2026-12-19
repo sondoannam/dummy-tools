@@ -125,6 +125,21 @@ describe("snap", () => {
     expect(bare.svg).not.toContain('id="mark"');
   });
 
+  it("keeps a fitted window within its width and wraps longer lines", async () => {
+    const code = await highlight(`short\n${"word ".repeat(200)}`, "text", "nord");
+    const free = renderSnap(code, look, measure);
+    const capped = renderSnap(code, { ...look, maxWidth: 600 }, measure);
+    expect(free.width).toBeGreaterThan(1000);
+    expect(capped.width).toBeLessThanOrEqual(600 + look.padding * 2);
+    expect(capped.height).toBeGreaterThan(free.height);
+    const small = renderSnap(
+      await highlight("x", "text", "nord"),
+      { ...look, maxWidth: 600 },
+      measure,
+    );
+    expect(small.width).toBe(renderSnap(await highlight("x", "text", "nord"), look, measure).width);
+  });
+
   it("calls out marked lines with a band, or fades the others", async () => {
     const code = await highlight("a\nb\nc\nd", "text", "nord");
     const plain = renderSnap(code, look, measure).svg;

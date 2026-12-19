@@ -30,6 +30,11 @@ export interface SnapLook {
    */
   marks?: number[];
   markStyle?: "highlight" | "focus";
+  /**
+   * When the picture fits the code, the window grows no wider than this, in px at 1x, and
+   * longer lines wrap. Missing lets the window grow with the longest line.
+   */
+  maxWidth?: number;
 }
 
 /**
@@ -103,7 +108,19 @@ export function renderSnap(
     }
   } else {
     const textWidth = Math.max(0, ...lines.map(rowWidth));
-    winW = Math.ceil(Math.max(280, titleRoom, textWidth + gutter + padX * 2));
+    const cap = look.maxWidth ? Math.max(280, look.maxWidth) : Number.POSITIVE_INFINITY;
+    const textRoom = cap - gutter - padX * 2;
+    if (textWidth > textRoom) {
+      rows = lines.flatMap((tokens, i) =>
+        wrap(tokens, textRoom, measure).map((t, k) => ({
+          tokens: t,
+          n: k === 0 ? i + 1 : null,
+          src: i + 1,
+        })),
+      );
+    }
+    const widest = Math.max(0, ...rows.map((r) => rowWidth(r.tokens)));
+    winW = Math.ceil(Math.min(cap, Math.max(280, titleRoom, widest + gutter + padX * 2)));
     width = winW + padding * 2;
     height = 0;
   }
