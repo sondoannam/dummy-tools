@@ -62,10 +62,14 @@ export function Studio() {
   // Every change to the code bumps this. Work that finishes later (a GitHub fetch, a share
   // link, a dropped file) only lands if nothing changed the code while it ran.
   const version = useRef(0);
+  // Counts GitHub fetches alone, so the Opening… state clears when the newest fetch ends,
+  // even if an edit made its result stale in the meantime.
+  const fetches = useRef(0);
 
   const openGithub = useCallback(
     async (file: GithubFile) => {
       const mine = ++version.current;
+      const ticket = ++fetches.current;
       setLoading(true);
       setProblem(null);
       try {
@@ -78,7 +82,7 @@ export function Studio() {
         if (version.current !== mine) return;
         setProblem(error instanceof GithubError ? error.message : "Could not open that link.");
       } finally {
-        if (version.current === mine) setLoading(false);
+        if (fetches.current === ticket) setLoading(false);
       }
     },
     [set],
