@@ -26,6 +26,16 @@ export interface SnapLook {
   size: { w: number; h: number } | null;
 }
 
+/**
+ * A small mark in the corner of the background, such as a site's name. `svg` is drawn in a
+ * box of `width` by `height` px and needs no font, so it looks the same in every export.
+ */
+export interface Credit {
+  svg: string;
+  width: number;
+  height: number;
+}
+
 export const FONT_FAMILY = "Atkinson Hyperlegible Mono";
 const FONT_STACK = `'${FONT_FAMILY}', ui-monospace, 'SF Mono', Menlo, Consolas, monospace`;
 const SANS_STACK = "'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, sans-serif";
@@ -43,7 +53,7 @@ export function renderSnap(
   code: Highlighted,
   look: SnapLook,
   measure: (text: string) => number,
-  options: { uid?: string; fontCss?: string; photo?: Photo | null } = {},
+  options: { uid?: string; fontCss?: string; photo?: Photo | null; credit?: Credit | null } = {},
 ): Rendered {
   const uid = options.uid ?? "snap";
   const { fontSize, frame, padding } = look;
@@ -161,7 +171,16 @@ export function renderSnap(
     const spans = row.tokens.map(span).join("");
     parts.push(`<text x="${padX + gutter}" y="${y}" xml:space="preserve">${spans}</text>`);
   });
-  parts.push("</g></g></svg>");
+  parts.push("</g></g>");
+  // The credit sits under the window, at the right, only where the background leaves room.
+  const below = height - (topEdge + winH);
+  const credit = options.credit;
+  if (credit && framed && below >= credit.height + 12) {
+    const x = width - credit.width - Math.min(16, Math.max(8, below / 4));
+    const y = height - credit.height - Math.min(12, Math.max(6, (below - credit.height) / 3));
+    parts.push(`<g transform="translate(${Math.round(x)} ${Math.round(y)})">${credit.svg}</g>`);
+  }
+  parts.push("</svg>");
   return { svg: parts.join(""), width, height, hidden };
 }
 

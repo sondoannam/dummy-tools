@@ -113,4 +113,15 @@ describe("snap", () => {
     expect(r.svg).toContain("feGaussianBlur");
     expect(r.svg).toContain('opacity="0.30"');
   });
+
+  it("puts a credit under the window only where the background leaves room", async () => {
+    const code = await highlight("x", "text", "nord");
+    const credit = { svg: '<g id="mark"/>', width: 40, height: 12 };
+    expect(renderSnap(code, look, measure, { credit }).svg).toContain('<g id="mark"/>');
+    expect(renderSnap(code, look, measure).svg).not.toContain('id="mark"');
+    const tight = renderSnap(code, { ...look, padding: 10 }, measure, { credit });
+    expect(tight.svg).not.toContain('id="mark"');
+    const bare = renderSnap(code, { ...look, padding: 0 }, measure, { credit });
+    expect(bare.svg).not.toContain('id="mark"');
+  });
 });
