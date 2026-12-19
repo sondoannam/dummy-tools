@@ -130,6 +130,8 @@ export function renderSnap(
   const topEdge = Math.round((height - winH) / 2);
   const framed = width > winW || height > winH;
 
+  // A width cap can leave less room than the title needs: shorten it to fit the bar.
+  const title = look.title ? fitTitle(look.title, winW, measure) : "";
   const chrome = code.light ? "rgba(0,0,0,0.10)" : "rgba(255,255,255,0.10)";
   const muted = withAlpha(code.fg, 0.55);
   const radius = framed ? 11 : 0;
@@ -164,15 +166,15 @@ export function renderSnap(
     lights.forEach((c, i) => {
       parts.push(`<circle cx="${20 + i * 20}" cy="${bar / 2 + 1}" r="6" fill="${c}"/>`);
     });
-    if (look.title) {
+    if (title) {
       parts.push(
-        `<text x="${winW / 2}" y="${bar / 2 + 5}" text-anchor="middle" font-family="${SANS_STACK}" font-size="13" fill="${muted}">${escapeXml(look.title)}</text>`,
+        `<text x="${winW / 2}" y="${bar / 2 + 5}" text-anchor="middle" font-family="${SANS_STACK}" font-size="13" fill="${muted}">${escapeXml(title)}</text>`,
       );
     }
   } else if (frame === "windows") {
-    if (look.title) {
+    if (title) {
       parts.push(
-        `<text x="18" y="${bar / 2 + 5}" font-family="${SANS_STACK}" font-size="13" fill="${muted}">${escapeXml(look.title)}</text>`,
+        `<text x="18" y="${bar / 2 + 5}" font-family="${SANS_STACK}" font-size="13" fill="${muted}">${escapeXml(title)}</text>`,
       );
     }
     const y = bar / 2 + 1;
@@ -234,6 +236,15 @@ export function renderSnap(
   }
   parts.push("</svg>");
   return { svg: parts.join(""), width, height, hidden };
+}
+
+/** The title, cut short with an ellipsis where the bar is too narrow for all of it. */
+function fitTitle(title: string, winW: number, measure: (text: string) => number): string {
+  const room = (winW - 180) / 0.9;
+  if (measure(title) <= room) return title;
+  let cut = title;
+  while (cut.length > 1 && measure(`${cut}…`) > room) cut = cut.slice(0, -1);
+  return `${cut.trimEnd()}…`;
 }
 
 /** The photo covers the picture; blurred edges are pushed outside so they do not fade. */

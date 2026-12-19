@@ -140,6 +140,15 @@ describe("snap", () => {
     expect(small.width).toBe(renderSnap(await highlight("x", "text", "nord"), look, measure).width);
   });
 
+  it("shortens a title that a width cap leaves no room for", async () => {
+    const code = await highlight("x", "text", "nord");
+    const title = "a-very-long-file-name-that-goes-on-and-on-and-on.ts";
+    expect(renderSnap(code, { ...look, title }, measure).svg).toContain(title);
+    const capped = renderSnap(code, { ...look, title, maxWidth: 300 }, measure).svg;
+    expect(capped).not.toContain(title);
+    expect(capped).toContain("…");
+  });
+
   it("calls out marked lines with a band, or fades the others", async () => {
     const code = await highlight("a\nb\nc\nd", "text", "nord");
     const plain = renderSnap(code, look, measure).svg;
