@@ -483,7 +483,8 @@ kbd {
 }
 
 /* The one moment of motion: a soft flash when the picture is copied. */
-.print.flash::after {
+.print.flash::after,
+.stage.flash::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -502,7 +503,8 @@ kbd {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .print.flash::after {
+  .print.flash::after,
+  .stage.flash::after {
     animation: none;
     opacity: 0;
   }
@@ -1202,35 +1204,50 @@ fieldset {
 
 .hero {
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  align-items: center;
-  gap: 48px 56px;
-  max-width: 1320px;
+  justify-items: center;
+  gap: clamp(36px, 5vh, 56px);
+  max-width: 1240px;
   margin: 0 auto;
   padding: clamp(48px, 8vh, 96px) 24px clamp(56px, 9vh, 104px);
 }
 
+.hero-copy {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+
+.eyebrow {
+  margin: 0 0 18px;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--mist-2);
+  font-size: 13px;
+}
+
 .hero h1 {
   margin: 0;
-  font-size: clamp(40px, 4.6vw, 64px);
+  font-size: clamp(40px, 6vw, 76px);
   font-weight: 700;
-  line-height: 1.02;
-  letter-spacing: -0.035em;
+  line-height: 1;
+  letter-spacing: -0.04em;
 }
 
 .hero-lede {
   margin: 22px 0 0;
-  max-width: 46ch;
+  max-width: 44ch;
   color: var(--mist-2);
-  font-size: 17px;
+  font-size: 18px;
   line-height: 1.6;
 }
 
 .hero-actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: 12px 20px;
+  gap: 12px;
   margin-top: 32px;
 }
 
@@ -1245,11 +1262,15 @@ fieldset {
   font-size: 16px;
   font-weight: 700;
   text-decoration: none;
+  transition:
+    transform 160ms ease,
+    background-color 160ms ease;
 }
 
 .cta:hover {
   background: var(--nghe-2);
   color: var(--deep);
+  transform: translateY(-1px);
 }
 
 .cta-quiet {
@@ -1264,36 +1285,91 @@ fieldset {
 }
 
 .hero-link {
-  max-width: 440px;
-  margin-top: 28px;
+  flex: 0 1 340px;
+  min-width: 0;
+  height: 46px;
+  margin: 0;
 }
 
 .hero-problem {
-  margin: 10px 0 0;
+  margin: 12px 0 0;
   color: var(--danger);
   font-size: 14px;
 }
 
-.hero-demo {
+.stage-wrap {
   display: grid;
-  gap: 16px;
+  gap: 14px;
+  width: 100%;
+  max-width: 1080px;
 }
 
-.hero-picture {
-  border-radius: 8px;
+/* The picture: a fixed frame, with one layer per look so a new look can fade in. */
+.stage {
+  position: relative;
+  width: 100%;
+  border-radius: 12px;
   overflow: hidden;
+  container-type: inline-size;
+  background: var(--night);
   box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.06),
-    0 40px 80px rgb(0 0 0 / 0.45);
+    0 0 0 1px rgb(255 255 255 / 0.07),
+    0 50px 100px -20px rgb(0 0 0 / 0.6),
+    0 0 120px -40px rgb(138 164 230 / 0.25);
 }
 
-.hero-picture > svg {
+.stage-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.stage-layer > svg {
   display: block;
   width: 100%;
   height: 100%;
 }
 
-.hero-looks {
+.stage-layer.entering {
+  animation: stage-in 500ms ease both;
+}
+
+@keyframes stage-in {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    filter: none;
+  }
+}
+
+/* The text field over the code: its letters are clear, so only the caret and selection show. */
+.stage-code {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--fg);
+  font-family: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+  font-size: calc(var(--size) * 100cqw);
+  line-height: calc(var(--line) * 100cqw);
+  white-space: pre;
+  tab-size: 2;
+  cursor: text;
+}
+
+.stage-code::selection {
+  background: color-mix(in srgb, var(--fg) 28%, transparent);
+  color: transparent;
+}
+
+.stage-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1301,10 +1377,30 @@ fieldset {
   gap: 10px 16px;
 }
 
+.stage-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.stage-edit {
+  font-size: 14px;
+}
+
+.stage-hint {
+  margin: 0;
+  color: var(--mist);
+  font-size: 13px;
+  text-align: center;
+}
+
 .looks {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .look {
@@ -1319,6 +1415,10 @@ fieldset {
   color: var(--mist-2);
   font-size: 13px;
   cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease;
 }
 
 .look-face:hover {
@@ -1338,8 +1438,25 @@ fieldset {
   outline-offset: 2px;
 }
 
-.hero-edit {
-  font-size: 14px;
+/* A copied picture drops into the corner, like a photo leaving the camera. */
+.shot-drop {
+  position: fixed;
+  z-index: 50;
+  border-radius: 10px;
+  box-shadow: 0 20px 50px rgb(0 0 0 / 0.5);
+  transform-origin: top left;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-layer.entering {
+    animation: none;
+  }
+
+  .cta,
+  .look-face {
+    transition: none;
+  }
 }
 
 .home .landing {
@@ -1513,4 +1630,114 @@ fieldset {
   .toast {
     bottom: 84px;
   }
+}
+
+/* ---------- Reel: a slow strip of finished pictures ---------- */
+
+.reel {
+  overflow: hidden;
+  padding: 8px 0 72px;
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+
+.reel-track {
+  display: flex;
+  gap: 20px;
+  width: max-content;
+  animation: reel 90s linear infinite;
+}
+
+.reel:hover .reel-track {
+  animation-play-state: paused;
+}
+
+.reel-card {
+  flex: none;
+  width: 336px;
+  aspect-ratio: 960 / 600;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--night);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.06),
+    0 20px 40px rgb(0 0 0 / 0.35);
+}
+
+.reel-card > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes reel {
+  to {
+    transform: translateX(calc(-50% - 10px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reel {
+    overflow-x: auto;
+    mask-image: none;
+  }
+
+  .reel-track {
+    animation: none;
+  }
+
+  .reel-card[aria-hidden="true"] {
+    display: none;
+  }
+}
+
+/* ---------- For agents ---------- */
+
+.agent-demo {
+  display: grid;
+  gap: 14px;
+}
+
+.term {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--night);
+  overflow: hidden;
+}
+
+.term-label {
+  margin: 0;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--mist);
+  font-size: 12px;
+}
+
+.term-body {
+  margin: 0;
+  padding: 14px;
+  overflow-x: auto;
+  color: var(--paper);
+  font-family: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.term-dim {
+  color: var(--mist);
+}
+
+.agent-tools {
+  display: grid;
+  gap: 8px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--mist-2);
+  font-size: 15px;
+}
+
+.agent-tools code {
+  color: var(--cham);
+  font-family: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+  font-size: 14px;
 }

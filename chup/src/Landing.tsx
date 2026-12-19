@@ -217,6 +217,47 @@ export function Landing() {
         </div>
       </section>
 
+      <section className="band band-split" aria-labelledby="agents">
+        <div className="band-text">
+          <h2 id="agents">For your terminal and your agent</h2>
+          <p className="band-lede">
+            The same pictures come from the command line, and from any AI agent that speaks MCP. Ask
+            it for a picture of the change it just made, for the pull request or the README.
+          </p>
+        </div>
+        <div className="agent-demo">
+          <div className="term">
+            <p className="term-label">Terminal</p>
+            <pre className="term-body">
+              <code>
+                <span className="term-dim">$ </span>npx chupcode src/retry.ts -b karsts -l 3-5
+                {"\n"}
+                <span className="term-dim">retry.png</span>
+              </code>
+            </pre>
+          </div>
+          <div className="term">
+            <p className="term-label">Claude Code, or any MCP client</p>
+            <pre className="term-body">
+              <code>
+                <span className="term-dim">$ </span>claude mcp add chupcode -- npx -y chupcode mcp
+              </code>
+            </pre>
+          </div>
+          <ul className="agent-tools">
+            <li>
+              <code>render_code</code> draws a snippet and can save it as PNG or SVG.
+            </li>
+            <li>
+              <code>render_github_file</code> draws a file from a public repository.
+            </li>
+            <li>
+              <code>list_styles</code> shows every theme, background and size.
+            </li>
+          </ul>
+        </div>
+      </section>
+
       <section className="band band-split" aria-labelledby="private">
         <div className="band-text">
           <h2 id="private">Your code stays with you</h2>
