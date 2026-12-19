@@ -1,0 +1,31 @@
+{
+  "name": "chup",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Chụp: turn code or a GitHub link into a picture, in the browser",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit -p . && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "dependencies": {
+    "@fontsource/atkinson-hyperlegible-mono": "^5.3.1",
+    "@fontsource/be-vietnam-pro": "^5.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "shiki": "^4.6.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^5.8.3",
+    "vite": "^8.4.3",
+    "vitest": "^5.1.2"
+  }
+}
