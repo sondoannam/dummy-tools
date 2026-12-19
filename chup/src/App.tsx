@@ -6,6 +6,7 @@ import {
   type CSSProperties,
   type DragEvent,
   type FormEvent,
+  type PointerEvent,
   useCallback,
   useEffect,
   useMemo,
@@ -21,6 +22,7 @@ import { Inspector, type Scale } from "./Inspector";
 import { lookOf } from "./look";
 import { SAMPLE } from "./sample";
 import { decodeShot, encodeShot, FIRST, MAX_LINK, type Shot, unshareable } from "./share";
+import { dropToCorner } from "./shutter";
 
 const MAX_SIDE = 16_000;
 const TOO_BIG = "This picture is too tall for a PNG. Save it as SVG, or show fewer lines.";
@@ -37,6 +39,9 @@ function editable(target: EventTarget | null): boolean {
 
 const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
+/** Settings changed by dragging, whose many small changes undo as one. */
+const SLIDERS = new Set(["padding", "fontSize", "width"]);
+
 export function Studio() {
   const [shot, setShot] = useState<Shot>({ ...FIRST, code: SAMPLE });
   const [source, setSource] = useState<Source | null>(null);
@@ -50,7 +55,75 @@ export function Studio() {
   const [scale, setScale] = useState<Scale>(2);
   const [dropping, setDropping] = useState(false);
 
-  const set = useCallback((patch: Partial<Shot>) => setShot((s) => ({ ...s, ...patch })), []);
+  // Undo and redo cover the look of the picture; the code field keeps its own undo.
+  const printRef = useRef<HTMLDivElement>(null);
+  const past = useRef<Shot[]>([]);
+  const future = useRef<Shot[]>([]);
+  const lastPush = useRef({ at: 0, keys: "" });
+  const [, setSteps] = useState(0);
+  const current = useRef(shot);
+  current.current = shot;
+  const remember = useCallback(() => {
+    past.current = [...past.current.slice(-99), current.current];
+    future.current = [];
+    lastPush.current = { at: 0, keys: "" };
+    setSteps((n) => n + 1);
+  }, []);
+  const set = useCallback((patch: Partial<Shot>, quiet = false) => {
+    // A change that brings new code (typing, a file, a link) is not a step to undo.
+    if (!quiet && !("code" in patch)) {
+      const keys = Object.keys(patch).sort().join(",");
+      const now = Date.now();
+      // A slider or an edge drag sends many changes to one number; keep them as one step.
+      const sliding = SLIDERS.has(keys);
+      const same = sliding && keys === lastPush.current.keys && now - lastPush.current.at < 600;
+      if (!same) {
+        past.current = [...past.current.slice(-99), current.current];
+        future.current = [];
+        setSteps((n) => n + 1);
+      }
+      lastPush.current = { at: now, keys };
+    }
+    setShot((s) => ({ ...s, ...patch }));
+  }, []);
+  const step = useCallback((back: boolean) => {
+    const from = back ? past : future;
+    const to = back ? future : past;
+    const target = from.current.at(-1);
+    if (!target) return;
+    const now = current.current;
+    from.current = from.current.slice(0, -1);
+    to.current = [...to.current, now];
+    lastPush.current = { at: 0, keys: "" };
+    setShot((s) => {
+      const lines = s.code.split("\n").length;
+      return {
+        ...target,
+        code: s.code,
+        lang: s.lang,
+        title: s.title,
+        marks: target.marks.filter((n) => n <= lines),
+      };
+    });
+    setSteps((n) => n + 1);
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k !== "z" && k !== "y") return;
+      const el = document.activeElement;
+      if (
+        el instanceof HTMLTextAreaElement ||
+        (el instanceof HTMLInputElement && el.type === "text")
+      )
+        return;
+      e.preventDefault();
+      step(!(k === "y" || e.shiftKey));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [step]);
   const say = useCallback((text: string) => {
     setToast(text);
     window.setTimeout(() => setToast((t) => (t === text ? null : t)), 3200);
@@ -215,6 +288,8 @@ export function Studio() {
     const job = png();
     if (await copyPng(job)) {
       say(tooTall ? "Copied the picture, at a smaller scale to fit." : "Copied the picture.");
+      const el = printRef.current;
+      if (el) dropToCorner(await job, el.getBoundingClientRect());
       return;
     }
     try {
@@ -273,6 +348,38 @@ export function Studio() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // Dragging an edge of the picture changes the space around the window.
+  const [dragging, setDragging] = useState<number | null>(null);
+  const startPadDrag = (e: PointerEvent<HTMLSpanElement>, side: 1 | -1) => {
+    const el = printRef.current;
+    if (!el || !rendered) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const ratio = rendered.width / el.clientWidth;
+    const x0 = e.clientX;
+    const p0 = shot.padding;
+    setDragging(p0);
+    // The whole drag is one step to undo, recorded once the padding first changes.
+    let moved = false;
+    const move = (ev: globalThis.PointerEvent) => {
+      const next = Math.round(Math.min(160, Math.max(0, p0 + (ev.clientX - x0) * side * ratio)));
+      if (next === p0 && !moved) return;
+      if (!moved) remember();
+      moved = true;
+      set({ padding: next }, true);
+    };
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+      setDragging(null);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+  };
 
   const submitLink = (e: FormEvent) => {
     e.preventDefault();
@@ -398,6 +505,48 @@ export function Studio() {
             <span className="pane-meta">
               {rendered ? `${rendered.width} × ${rendered.height}` : ""}
             </span>
+            <div className="history">
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => step(true)}
+                disabled={past.current.length === 0}
+                aria-label="Undo"
+                title="Undo"
+                aria-keyshortcuts="Control+Z Meta+Z"
+              >
+                <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+                  <path
+                    d="M7 5 3 9l4 4M3.5 9H12a5 5 0 0 1 0 10h-2"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => step(false)}
+                disabled={future.current.length === 0}
+                aria-label="Redo"
+                title="Redo"
+                aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y"
+              >
+                <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+                  <path
+                    d="m13 5 4 4-4 4M16.5 9H8a5 5 0 0 0 0 10h2"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+            </div>
             <button
               type="button"
               className="shutter"
@@ -407,22 +556,87 @@ export function Studio() {
               Copy picture
               <kbd>{shortcut}</kbd>
             </button>
+            <button
+              type="button"
+              className="icon-button more-export"
+              popoverTarget="export-menu"
+              aria-label="More ways to export"
+              title="More ways to export"
+            >
+              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+                <path
+                  d="m5 8 5 5 5-5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+            <div id="export-menu" popover="auto" className="pop export-menu">
+              {[
+                { label: "Save PNG", run: savePng },
+                { label: "Save SVG", run: saveSvg },
+                { label: "Copy link", run: copyLink },
+              ].map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  className="menu-item"
+                  onClick={() => {
+                    document.getElementById("export-menu")?.hidePopover();
+                    item.run();
+                  }}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="canvas-body">
-            <div
-              key={flash}
-              className={`print${shot.background === "none" ? " checker" : ""}${flash ? " flash" : ""}`}
-              style={
-                rendered
-                  ? ({
-                      "--w": rendered.width,
-                      "--ar": rendered.width / rendered.height,
-                    } as CSSProperties)
-                  : undefined
-              }
-              // biome-ignore lint/security/noDangerouslySetInnerHtml: renderSnap builds this SVG and escapes every piece of text it draws.
-              dangerouslySetInnerHTML={{ __html: rendered?.svg ?? "" }}
-            />
+            <div className={`print-wrap${dragging !== null ? " dragging" : ""}`}>
+              <div
+                key={flash}
+                ref={printRef}
+                className={`print${shot.background === "none" ? " checker" : ""}${flash ? " flash" : ""}`}
+                style={
+                  rendered
+                    ? ({
+                        "--w": rendered.width,
+                        "--ar": rendered.width / rendered.height,
+                      } as CSSProperties)
+                    : undefined
+                }
+                // biome-ignore lint/security/noDangerouslySetInnerHtml: renderSnap builds this SVG and escapes every piece of text it draws.
+                dangerouslySetInnerHTML={{ __html: rendered?.svg ?? "" }}
+              />
+              {(["left", "right"] as const).map((side) => (
+                <span
+                  key={side}
+                  className={`pad-handle pad-${side}`}
+                  role="slider"
+                  tabIndex={0}
+                  aria-label="Space around the window"
+                  aria-valuemin={0}
+                  aria-valuemax={160}
+                  aria-valuenow={shot.padding}
+                  onPointerDown={(e) => startPadDrag(e, side === "left" ? -1 : 1)}
+                  onKeyDown={(e) => {
+                    const by = e.shiftKey ? 16 : 4;
+                    if (e.key === "ArrowRight" || e.key === "ArrowUp")
+                      set({ padding: Math.min(160, shot.padding + by) });
+                    else if (e.key === "ArrowLeft" || e.key === "ArrowDown")
+                      set({ padding: Math.max(0, shot.padding - by) });
+                    else return;
+                    e.preventDefault();
+                  }}
+                />
+              ))}
+              {dragging !== null ? (
+                <span className="pad-badge">Space {shot.padding} px</span>
+              ) : null}
+            </div>
           </div>
           {source || rendered?.hidden ? (
             <div className="canvas-foot">
