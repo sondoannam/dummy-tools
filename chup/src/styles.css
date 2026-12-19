@@ -576,10 +576,21 @@ kbd {
 }
 
 .ins-section h2 {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
   margin: 0;
   font-size: 13px;
   font-weight: 700;
   color: var(--paper);
+}
+
+.ins-current {
+  overflow: hidden;
+  color: var(--mist);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ins-note {
@@ -676,6 +687,20 @@ fieldset {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.swatch-group {
+  grid-column: 1 / -1;
+  float: left;
+  width: 100%;
+  margin: 2px 0 2px;
+  padding: 0;
+  color: var(--mist);
+  font-size: 12px;
 }
 
 .swatches label {

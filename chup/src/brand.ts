@@ -33,7 +33,7 @@ export function chMark(ink: string): string {
 }
 
 /** Backgrounds light enough at the bottom edge that the mark needs dark ink. */
-const LIGHT_EDGE = new Set(["paper"]);
+const LIGHT_EDGE = new Set(["paper", "white", "topo", "candy", "citrus", "glacier", "karsts"]);
 
 /** The small wordmark in the corner of exported pictures, or null where it would not read. */
 export function creditFor(background: string): Credit | null {

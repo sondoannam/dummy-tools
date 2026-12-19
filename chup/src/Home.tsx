@@ -30,23 +30,18 @@ interface Look {
 
 /** A few finished looks to flip through in the hero. */
 const LOOKS: Look[] = [
-  { id: "dusk", title: "Ridge at dawn", theme: "tokyo-night", background: "ridge", frame: "mac" },
-  { id: "sea", title: "Night sea", theme: "kanagawa-wave", background: "night-sea", frame: "mac" },
+  { id: "dawn", title: "Ridge at dawn", theme: "tokyo-night", background: "ridge", frame: "mac" },
+  { id: "karst", title: "Karst bay", theme: "everforest-dark", background: "karsts", frame: "mac" },
+  { id: "synth", title: "Synthwave", theme: "rose-pine", background: "synthwave", frame: "mac" },
   {
-    id: "dunes",
-    title: "Dunes",
-    theme: "catppuccin-mocha",
-    background: "dunes",
+    id: "lacquer",
+    title: "Lacquer",
+    theme: "kanagawa-wave",
+    background: "lacquer",
     frame: "windows",
   },
-  {
-    id: "pines",
-    title: "Misty pines",
-    theme: "everforest-dark",
-    background: "pines",
-    frame: "mac",
-  },
-  { id: "paper", title: "Paper", theme: "github-light", background: "paper", frame: "none" },
+  { id: "city", title: "City at night", theme: "dracula", background: "city", frame: "mac" },
+  { id: "topo", title: "Topography", theme: "github-light", background: "topo", frame: "none" },
 ];
 
 const MARKS = [7, 8];
