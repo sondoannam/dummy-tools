@@ -57,6 +57,8 @@ export interface Rendered {
   height: number;
   /** Lines cut off because they do not fit in a fixed size. */
   hidden: number;
+  /** Where the code sits in the picture, so a page can lay a text field over it. */
+  text: { x: number; y: number; width: number; height: number; lineHeight: number };
 }
 
 /** `measure` gives the drawn width of a line at the look's font size. */
@@ -261,7 +263,14 @@ export function renderSnap(
     parts.push(`<g transform="translate(${Math.round(x)} ${Math.round(y)})">${credit.svg}</g>`);
   }
   parts.push("</svg>");
-  return { svg: parts.join(""), width, height, hidden };
+  const text = {
+    x: left + padX + gutter,
+    y: topEdge + top,
+    width: Math.max(0, winW - padX * 2 - gutter),
+    height: Math.max(0, winH - top - padY),
+    lineHeight,
+  };
+  return { svg: parts.join(""), width, height, hidden, text };
 }
 
 /** The title, cut short with an ellipsis where the bar is too narrow for all of it. */

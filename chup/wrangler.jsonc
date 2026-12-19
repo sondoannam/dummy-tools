@@ -1,10 +1,12 @@
 // Chụp is a static site: Cloudflare Workers serves the built files, with no Worker script.
 // Every path that is not a file gets index.html, so /owner/repo/blob/... links open the app.
+// Pull requests get a Preview of their own; it needs no settings beyond production's.
 {
   "name": "chup",
   "compatibility_date": "2026-12-19",
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application"
-  }
+  },
+  "previews": {}
 }
