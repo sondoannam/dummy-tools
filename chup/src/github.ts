@@ -41,7 +41,9 @@ export function parseGithubLink(input: string): GithubFile | null {
   // This site's own path can carry the domain too: /github.com/owner/repo/...
   text = text.replace(/^\/(www\.)?github\.com(?=\/)/i, "");
   const parts = text.split("/").filter(Boolean).map(safeDecode);
-  if (parts.some((p) => p === null || p === "." || p === "..")) return null;
+  // Checked after decoding, so %2F or %2e%2e cannot smuggle in a path step that the browser
+  // would resolve to another repository than the one shown as the source.
+  if (parts.some((p) => p === null || p === "." || p === ".." || /[/\\]/.test(p))) return null;
   const segs = parts as string[];
 
   const [owner, repo] = segs;

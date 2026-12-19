@@ -58,6 +58,13 @@ describe("parseGithubLink", () => {
 });
 
 describe("line ranges", () => {
+  it("refuses encoded path steps that would point somewhere else", () => {
+    expect(parseGithubLink("github.com/a/b/blob/main/%2e%2e%2fother/x.ts")).toBeNull();
+    expect(parseGithubLink("github.com/a/b/blob/main/x%2F..%2F..%2Fz/y.ts")).toBeNull();
+    expect(parseGithubLink("github.com/a/b/blob/main/a%5C..%5Cb.ts")).toBeNull();
+    expect(parseGithubLink("github.com/a/b/blob/main/%2e%2e/x.ts")).toBeNull();
+  });
+
   it("reads GitHub's own forms", () => {
     expect(linesFromHash("#L7")).toEqual([7, 7]);
     expect(linesFromHash("#L20-L10")).toEqual([10, 20]);
