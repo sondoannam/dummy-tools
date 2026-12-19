@@ -59,6 +59,13 @@ The builds have no paid code-signing certificates, so each system asks once:
 - **Linux**: make the AppImage runnable with `chmod +x`, or install the `.deb` with
   `sudo apt install ./dummie_X.Y.Z_amd64.deb`.
 
+### Chụp, on the web
+
+[Chụp](chup/) (Vietnamese for "take a photo") is the desktop app's Snap screen as a free
+website: paste code, or a link to a file on GitHub, and get a picture of it. It runs in
+your browser, and your code never leaves the page. To work on it, run `npm ci` and
+`npm run dev` in `chup/`.
+
 ### npm
 
 Requires Node.js 20 or newer.
