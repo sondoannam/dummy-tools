@@ -171,6 +171,9 @@ export function unshareable(shot: Shot): string | null {
     return "This code is too long for a link. Share the picture instead.";
   if (shot.title.length > MAX_TITLE)
     return "The window title is too long for a link. Shorten it to share.";
+  // Escapes can make the JSON several times longer than the code, past what a link may unpack to.
+  if (new TextEncoder().encode(JSON.stringify(shot)).length > MAX_JSON)
+    return "This code is too long for a link. Share the picture instead.";
   return null;
 }
 

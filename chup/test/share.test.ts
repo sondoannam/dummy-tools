@@ -28,6 +28,14 @@ describe("share links", () => {
     expect(unshareable({ ...FIRST, code: "x" })).toBeNull();
     expect(unshareable({ ...FIRST, code: "x".repeat(200_001) })).toMatch(/too long/);
     expect(unshareable({ ...FIRST, title: "t".repeat(121) })).toMatch(/title/);
+    // Each control character becomes six bytes of JSON, past what a link may unpack to.
+    expect(unshareable({ ...FIRST, code: "\u0001".repeat(200_000) })).toMatch(/too long/);
+  });
+
+  it("open every shot that passes the check", async () => {
+    const shot = { ...FIRST, code: "\u0001".repeat(150_000) };
+    expect(unshareable(shot)).toBeNull();
+    expect((await decodeShot(await encodeShot(shot)))?.code).toBe(shot.code);
   });
 
   it("ignore broken links", async () => {

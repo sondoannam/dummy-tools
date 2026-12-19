@@ -1,4 +1,4 @@
-import { BACKGROUNDS, thumbnail } from "@snap/backgrounds";
+import { BACKGROUNDS, type Background, backgroundById, thumbnail } from "@snap/backgrounds";
 import { highlight, THEMES, type ThemeId } from "@snap/highlight";
 import type { Frame } from "@snap/render";
 import { type ReactNode, useEffect, useState } from "react";
@@ -41,10 +41,20 @@ function useThemeSwatches(): Partial<Record<ThemeId, Swatch>> {
   return swatches;
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+const BG_GROUPS: { title: string; kinds: Background["kind"][] }[] = [
+  { title: "Scenes", kinds: ["scene"] },
+  { title: "Gradients", kinds: ["gradient"] },
+  { title: "Patterns", kinds: ["pattern"] },
+  { title: "Plain", kinds: ["solid", "none"] },
+];
+
+function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
     <section className="ins-section">
-      <h2>{title}</h2>
+      <h2>
+        {title}
+        {note ? <span className="ins-current">{note}</span> : null}
+      </h2>
       {children}
     </section>
   );
@@ -197,27 +207,29 @@ export function Inspector({
         </div>
       </Section>
 
-      <Section title="Background">
-        <fieldset className="swatches">
-          <legend className="sr-only">Background</legend>
-          {BACKGROUNDS.map((b) => (
-            <label key={b.id} title={b.title} className={b.kind === "none" ? "checker" : ""}>
-              <input
-                className="pick"
-                type="radio"
-                name="background"
-                checked={shot.background === b.id}
-                onChange={() => {
-                  // Transparent drops the space around the window; leaving it brings the space back.
-                  const wasNone = shot.background === "none";
-                  const padding = b.kind === "none" ? 0 : wasNone ? 64 : shot.padding;
-                  set({ background: b.id, padding });
-                }}
-              />
-              <img src={thumbnail(b.id)} alt={b.title} width={48} height={32} />
-            </label>
-          ))}
-        </fieldset>
+      <Section title="Background" note={backgroundById(shot.background).title}>
+        {BG_GROUPS.map((g) => (
+          <fieldset key={g.title} className="swatches">
+            <legend className="swatch-group">{g.title}</legend>
+            {BACKGROUNDS.filter((b) => g.kinds.includes(b.kind)).map((b) => (
+              <label key={b.id} title={b.title} className={b.kind === "none" ? "checker" : ""}>
+                <input
+                  className="pick"
+                  type="radio"
+                  name="background"
+                  checked={shot.background === b.id}
+                  onChange={() => {
+                    // Transparent drops the space around the window; leaving it brings the space back.
+                    const wasNone = shot.background === "none";
+                    const padding = b.kind === "none" ? 0 : wasNone ? 64 : shot.padding;
+                    set({ background: b.id, padding });
+                  }}
+                />
+                <img src={thumbnail(b.id)} alt={b.title} width={48} height={32} loading="lazy" />
+              </label>
+            ))}
+          </fieldset>
+        ))}
       </Section>
 
       <Section title="Window">
