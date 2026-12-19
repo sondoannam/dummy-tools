@@ -128,7 +128,8 @@ const BY_EXTENSION: Record<string, CodeLang> = {
 export function langFromName(name: string): CodeLang | null {
   const dot = name.lastIndexOf(".");
   if (dot <= 0) return null;
-  return BY_EXTENSION[name.slice(dot + 1).toLowerCase()] ?? null;
+  const ext = name.slice(dot + 1).toLowerCase();
+  return Object.hasOwn(BY_EXTENSION, ext) ? BY_EXTENSION[ext] : null;
 }
 
 /** Files bigger than this are refused: nobody posts a picture of 4,000 lines. */
@@ -164,8 +165,7 @@ export async function fetchGithubFile(
   if (!res.ok) throw new GithubError(`GitHub answered ${res.status}. Try again in a moment.`);
   const size = Number(res.headers.get("content-length") ?? 0);
   if (size > MAX_BYTES) throw tooBig();
-  const text = await res.text();
-  if (text.length > MAX_BYTES) throw tooBig();
+  const text = await readCapped(res, MAX_BYTES);
   if (text.includes("\u0000")) throw new GithubError("That file is not text.");
 
   const all = text.replace(/\r\n?/g, "\n").split("\n");
@@ -186,5 +186,36 @@ export async function fetchGithubFile(
 }
 
 function tooBig() {
-  return new GithubError("That file is too big for a picture. Link to a few lines with #L10-L40.");
+  return new GithubError(
+    "That file is over 256 KB, too big to open. Paste the lines you want instead.",
+  );
+}
+
+/** Reads the body as text, giving up as soon as it passes `limit` bytes. */
+async function readCapped(res: Response, limit: number): Promise<string> {
+  if (!res.body) {
+    const text = await res.text();
+    if (new TextEncoder().encode(text).length > limit) throw tooBig();
+    return text;
+  }
+  const reader = res.body.getReader();
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > limit) {
+      await reader.cancel();
+      throw tooBig();
+    }
+    parts.push(value);
+  }
+  const all = new Uint8Array(total);
+  let at = 0;
+  for (const p of parts) {
+    all.set(p, at);
+    at += p.length;
+  }
+  return new TextDecoder().decode(all);
 }

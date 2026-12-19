@@ -29,7 +29,7 @@
 }
 
 html {
-  scroll-padding-top: 24px;
+  scroll-padding-top: calc(var(--top) + 24px);
 }
 
 body {
@@ -1353,6 +1353,10 @@ fieldset {
 }
 
 @media (max-width: 960px) {
+  html {
+    scroll-padding-top: 24px;
+  }
+
   .top {
     position: static;
     grid-template-columns: auto auto;

@@ -207,9 +207,12 @@ export function Inspector({
                 type="radio"
                 name="background"
                 checked={shot.background === b.id}
-                onChange={() =>
-                  set({ background: b.id, padding: b.kind === "none" ? 0 : shot.padding || 64 })
-                }
+                onChange={() => {
+                  // Transparent drops the space around the window; leaving it brings the space back.
+                  const wasNone = shot.background === "none";
+                  const padding = b.kind === "none" ? 0 : wasNone ? 64 : shot.padding;
+                  set({ background: b.id, padding });
+                }}
               />
               <img src={thumbnail(b.id)} alt={b.title} width={48} height={32} />
             </label>

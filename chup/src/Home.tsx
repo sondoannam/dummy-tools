@@ -94,6 +94,7 @@ export function Home() {
   // "Edit this picture" opens the editor with exactly this look and code.
   const [editHref, setEditHref] = useState(EDITOR_HREF);
   useEffect(() => {
+    let live = true;
     encodeShot({
       ...FIRST,
       code: DEMO_CODE,
@@ -107,8 +108,13 @@ export function Home() {
       title: look.frame === "none" ? "" : "debounce.ts",
       marks: MARKS,
     })
-      .then((hash) => setEditHref(IN_PREVIEW ? hash : `${EDITOR_HREF}${hash}`))
+      .then((hash) => {
+        if (live) setEditHref(IN_PREVIEW ? hash : `${EDITOR_HREF}${hash}`);
+      })
       .catch(() => undefined);
+    return () => {
+      live = false;
+    };
   }, [look]);
 
   const open = (e: FormEvent) => {

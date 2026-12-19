@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clean, decodeShot, encodeShot, FIRST } from "../src/share";
+import { clean, decodeShot, encodeShot, FIRST, unshareable } from "../src/share";
 
 describe("share links", () => {
   it("carry the whole picture and come back the same", async () => {
@@ -16,6 +16,18 @@ describe("share links", () => {
     expect(hash.startsWith("#s=")).toBe(true);
     expect(hash.slice(3)).not.toMatch(/[+/=]/);
     expect(await decodeShot(hash)).toEqual(shot);
+  });
+
+  it("refuse a link that unpacks to far more than any picture holds", async () => {
+    const bomb = await encodeShot({ ...FIRST, code: "a".repeat(3_000_000) });
+    expect(bomb.length).toBeLessThan(16_000);
+    expect(await decodeShot(bomb)).toBeNull();
+  });
+
+  it("say up front when a shot would not survive the trip", () => {
+    expect(unshareable({ ...FIRST, code: "x" })).toBeNull();
+    expect(unshareable({ ...FIRST, code: "x".repeat(200_001) })).toMatch(/too long/);
+    expect(unshareable({ ...FIRST, title: "t".repeat(121) })).toMatch(/title/);
   });
 
   it("ignore broken links", async () => {

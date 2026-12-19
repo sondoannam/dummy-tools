@@ -54,6 +54,8 @@ export const FIRST: Shot = {
 };
 
 const PREFIX = "s=";
+const MAX_CODE = 200_000;
+const MAX_TITLE = 120;
 /** Links longer than this get too long for most chat apps; the page says so instead. */
 export const MAX_LINK = 16_000;
 
@@ -69,7 +71,7 @@ export async function decodeShot(hash: string): Promise<Shot | null> {
   if (!body.startsWith(PREFIX)) return null;
   try {
     const bytes = fromBase64Url(body.slice(PREFIX.length));
-    const json = await pipe(bytes, new DecompressionStream("deflate-raw"));
+    const json = await pipe(bytes, new DecompressionStream("deflate-raw"), MAX_JSON);
     return clean(JSON.parse(new TextDecoder().decode(json)));
   } catch {
     return null;
@@ -88,7 +90,7 @@ export function clean(input: unknown): Shot {
     list.includes(v as T) ? (v as T) : d;
 
   return {
-    code: pick(o.code, isStr, FIRST.code).slice(0, 200_000),
+    code: pick(o.code, isStr, FIRST.code).slice(0, MAX_CODE),
     lang: oneOf(
       o.lang,
       LANGS.map((l) => l.id),
@@ -108,7 +110,7 @@ export function clean(input: unknown): Shot {
     padding: num(o.padding, 0, 160, FIRST.padding),
     fontSize: num(o.fontSize, 11, 28, FIRST.fontSize),
     lineNumbers: pick(o.lineNumbers, isBool, FIRST.lineNumbers),
-    title: pick(o.title, isStr, FIRST.title).slice(0, 120),
+    title: pick(o.title, isStr, FIRST.title).slice(0, MAX_TITLE),
     shadow: pick(o.shadow, isBool, FIRST.shadow),
     size: oneOf(
       o.size,
@@ -133,9 +135,43 @@ export function clean(input: unknown): Shot {
   };
 }
 
-async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream) {
-  const out = new Blob([bytes as BlobPart]).stream().pipeThrough(stream);
-  return new Uint8Array(await new Response(out).arrayBuffer());
+/** The most a share link may unpack to; anything that clean() accepts fits well inside. */
+const MAX_JSON = 1024 * 1024;
+
+async function pipe(
+  bytes: Uint8Array,
+  stream: CompressionStream | DecompressionStream,
+  limit = Number.POSITIVE_INFINITY,
+) {
+  const reader = new Blob([bytes as BlobPart]).stream().pipeThrough(stream).getReader();
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > limit) {
+      await reader.cancel();
+      throw new Error("Share link unpacks too large");
+    }
+    parts.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+
+/** Why this shot cannot travel in a link without losing something, or null when it can. */
+export function unshareable(shot: Shot): string | null {
+  if (shot.code.length > MAX_CODE)
+    return "This code is too long for a link. Share the picture instead.";
+  if (shot.title.length > MAX_TITLE)
+    return "The window title is too long for a link. Shorten it to share.";
+  return null;
 }
 
 function toBase64Url(bytes: Uint8Array): string {

@@ -1,5 +1,12 @@
 import type { Highlighted } from "@snap/highlight";
-import { type CSSProperties, type KeyboardEvent, type MouseEvent, useMemo, useRef } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 /**
  * A plain textarea laid over the same code drawn in colour. The colours come from the theme
@@ -37,7 +44,27 @@ export function Editor({
       ? colors.lines
       : null;
 
+  // The line numbers are one stop for Tab; the arrow keys move between them.
+  const [cursor, setCursor] = useState(1);
+  const stop = Math.min(cursor, lines.length);
+  const gutter = useRef<HTMLDivElement>(null);
+  const onGutterKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const moves: Record<string, number> = {
+      ArrowDown: stop + 1,
+      ArrowUp: stop - 1,
+      Home: 1,
+      End: lines.length,
+    };
+    if (!(e.key in moves)) return;
+    e.preventDefault();
+    const next = Math.max(1, Math.min(lines.length, moves[e.key]));
+    setCursor(next);
+    gutter.current?.querySelectorAll("button")[next - 1]?.focus();
+  };
+
   const toggle = (n: number, e: MouseEvent) => {
+    setCursor(n);
+    if (lastMark.current !== null && lastMark.current > lines.length) lastMark.current = null;
     const next = new Set(marked);
     if (e.shiftKey && lastMark.current !== null) {
       const [a, b] = [Math.min(lastMark.current, n), Math.max(lastMark.current, n)];
@@ -81,7 +108,8 @@ export function Editor({
     <div className={`code-editor${colors?.light ? " is-light" : ""}`} style={style}>
       <div className="code-scroll">
         <div className="code-grid">
-          <div className="code-gutter">
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: arrow keys move between the line buttons inside. */}
+          <div className="code-gutter" ref={gutter} onKeyDown={onGutterKey}>
             {lines.map((_, i) => {
               const n = i + 1;
               return (
@@ -91,7 +119,7 @@ export function Editor({
                   className={marked.has(n) ? "gutter-num on" : "gutter-num"}
                   aria-pressed={marked.has(n)}
                   aria-label={`Mark line ${n}`}
-                  tabIndex={-1}
+                  tabIndex={n === stop ? 0 : -1}
                   onClick={(e) => toggle(n, e)}
                 >
                   {n}

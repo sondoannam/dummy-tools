@@ -19,7 +19,10 @@ import { Editor } from "./Editor";
 import { fetchGithubFile, GithubError, type GithubFile, pageUrl, parseGithubLink } from "./github";
 import { Inspector, type Scale } from "./Inspector";
 import { SAMPLE } from "./sample";
-import { decodeShot, encodeShot, FIRST, MAX_LINK, type Shot, SIZES } from "./share";
+import { decodeShot, encodeShot, FIRST, MAX_LINK, type Shot, SIZES, unshareable } from "./share";
+
+const MAX_SIDE = 16_000;
+const TOO_BIG = "This picture is too tall for a PNG. Save it as SVG, or show fewer lines.";
 
 interface Source {
   file: GithubFile;
@@ -56,32 +59,57 @@ export function Studio() {
   const lang: CodeLang = shot.lang === "auto" ? detected : shot.lang;
   const size = SIZES.find((s) => s.id === shot.size)?.size ?? null;
 
+  // Every change to the code bumps this. Work that finishes later (a GitHub fetch, a share
+  // link, a dropped file) only lands if nothing changed the code while it ran.
+  const version = useRef(0);
+
   const openGithub = useCallback(
     async (file: GithubFile) => {
+      const mine = ++version.current;
       setLoading(true);
       setProblem(null);
       try {
         const got = await fetchGithubFile(file);
+        if (version.current !== mine) return;
         set({ code: got.code, lang: got.lang ?? "auto", title: got.name, marks: [] });
         setSource({ file, cut: got.cut });
         setLink("");
       } catch (error) {
+        if (version.current !== mine) return;
         setProblem(error instanceof GithubError ? error.message : "Could not open that link.");
       } finally {
-        setLoading(false);
+        if (version.current === mine) setLoading(false);
       }
     },
     [set],
   );
 
+  const openShare = useCallback((hash: string) => {
+    const mine = ++version.current;
+    decodeShot(hash).then((got) => {
+      if (version.current !== mine) return;
+      if (got) {
+        setShot(got);
+        setSource(null);
+        setProblem(null);
+      } else setProblem("This share link is damaged. The sample code is shown instead.");
+    });
+  }, []);
+
+  // Another share link opened in this tab, from history or a pasted address.
+  useEffect(() => {
+    const onHash = () => {
+      if (window.location.hash.startsWith("#s=")) openShare(window.location.hash);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, [openShare]);
+
   // A share link (#s=…) or a GitHub path in the address opens straight away.
   useEffect(() => {
     const { pathname, hash } = window.location;
     if (hash.startsWith("#s=")) {
-      decodeShot(hash).then((got) => {
-        if (got) setShot(got);
-        else setProblem("This share link is damaged. The sample code is shown instead.");
-      });
+      openShare(hash);
       return;
     }
     const pending = sessionStorage.getItem(PENDING_KEY);
@@ -96,7 +124,7 @@ export function Studio() {
       if (file) openGithub(file);
       else setProblem("This address is not a GitHub file. Paste a link to a file above.");
     }
-  }, [openGithub]);
+  }, [openGithub, openShare]);
 
   const takeText = useCallback(
     (text: string) => {
@@ -105,7 +133,8 @@ export function Studio() {
         openGithub(file);
         return;
       }
-      set({ code: tidy(text), lang: "auto" });
+      version.current++;
+      set({ code: tidy(text), lang: "auto", marks: [] });
       setSource(null);
       setProblem(null);
     },
@@ -180,19 +209,39 @@ export function Studio() {
 
   const name = (ext: string) =>
     `${(shot.title || "chup").replace(/[^\w.-]+/g, "-").replace(/^-|-$/g, "") || "chup"}.${ext}`;
+  // Browsers refuse canvases past about 16,000 px a side, so a very tall picture is drawn
+  // at a smaller scale, or refused with a reason.
   const png = async () => {
     const r = await draw(true, "chup");
-    return toPng(r.svg, r.width, r.height, scale);
+    const fits = Math.min(scale, MAX_SIDE / r.width, MAX_SIDE / r.height);
+    if (fits < 1) throw new Error(TOO_BIG);
+    return toPng(r.svg, r.width, r.height, fits);
   };
+  const tooTall = rendered
+    ? Math.min(MAX_SIDE / rendered.width, MAX_SIDE / rendered.height) < scale
+    : false;
 
   const copyImage = async () => {
     setFlash((n) => n + 1);
-    if (await copyPng(png())) say("Copied the picture.");
-    else say("This browser can't copy pictures. Save a PNG instead.");
+    const job = png();
+    if (await copyPng(job)) {
+      say(tooTall ? "Copied the picture, at a smaller scale to fit." : "Copied the picture.");
+      return;
+    }
+    try {
+      await job;
+      say("This browser can't copy pictures. Save a PNG instead.");
+    } catch (error) {
+      say(error instanceof Error && error.message === TOO_BIG ? TOO_BIG : "Couldn't make the PNG.");
+    }
   };
   const savePng = async () => {
-    download(await png(), name("png"));
-    say("Saved the PNG.");
+    try {
+      download(await png(), name("png"));
+      say(tooTall ? "Saved the PNG, at a smaller scale to fit." : "Saved the PNG.");
+    } catch (error) {
+      say(error instanceof Error && error.message === TOO_BIG ? TOO_BIG : "Couldn't make the PNG.");
+    }
   };
   const saveSvg = async () => {
     const r = await draw(true, "chup");
@@ -200,6 +249,11 @@ export function Studio() {
     say("Saved the SVG.");
   };
   const copyLink = async () => {
+    const why = unshareable(shot);
+    if (why) {
+      say(why);
+      return;
+    }
     const hash = await encodeShot(shot);
     const url = IN_PREVIEW
       ? `${window.location.href.split("#")[0]}${hash}`
@@ -261,7 +315,9 @@ export function Studio() {
           say("Drop a text file of code up to 256 KB.");
           return;
         }
+        const mine = ++version.current;
         const text = await file.text();
+        if (version.current !== mine) return;
         takeText(text);
         set({ title: file.name });
         return;
@@ -339,7 +395,9 @@ export function Studio() {
             colors={colors}
             marks={shot.marks}
             onChange={(code) => {
-              set({ code });
+              version.current++;
+              const count = code.split("\n").length;
+              set({ code, marks: shot.marks.filter((n) => n <= count) });
               setSource(null);
             }}
             onMarks={(marks) => set({ marks })}

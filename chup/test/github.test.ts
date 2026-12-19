@@ -73,6 +73,8 @@ describe("langFromName", () => {
     expect(langFromName("main.RS")).toBe("rust");
     expect(langFromName("Makefile")).toBeNull();
     expect(langFromName(".env")).toBeNull();
+    expect(langFromName("x.constructor")).toBeNull();
+    expect(langFromName("x.__proto__")).toBeNull();
   });
 });
 
@@ -108,5 +110,12 @@ describe("fetchGithubFile", () => {
       throw new TypeError("network");
     };
     await expect(fetchGithubFile(file(), offline)).rejects.toThrow(/reach GitHub/);
+  });
+
+  it("counts the size in bytes, not characters", async () => {
+    // 100,000 characters but 300,000 bytes, with no size given up front.
+    await expect(fetchGithubFile(file(), answer("界".repeat(100_000)))).rejects.toThrow(/256 KB/);
+    const got = await fetchGithubFile(file(), answer("界".repeat(1000)));
+    expect(got.code).toHaveLength(1000);
   });
 });
