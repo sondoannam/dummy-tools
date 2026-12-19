@@ -151,7 +151,7 @@ export function Home() {
       live = false;
       window.clearTimeout(t);
     };
-  }, [look, code, lookOf]);
+  }, [look, code, lookOf, STAGE.w]);
 
   // The faded-out picture leaves once the new one is fully in.
   useEffect(() => {
