@@ -113,4 +113,52 @@ describe("snap", () => {
     expect(r.svg).toContain("feGaussianBlur");
     expect(r.svg).toContain('opacity="0.30"');
   });
+
+  it("puts a credit under the window only where the background leaves room", async () => {
+    const code = await highlight("x", "text", "nord");
+    const credit = { svg: '<g id="mark"/>', width: 40, height: 12 };
+    expect(renderSnap(code, look, measure, { credit }).svg).toContain('<g id="mark"/>');
+    expect(renderSnap(code, look, measure).svg).not.toContain('id="mark"');
+    const tight = renderSnap(code, { ...look, padding: 10 }, measure, { credit });
+    expect(tight.svg).not.toContain('id="mark"');
+    const bare = renderSnap(code, { ...look, padding: 0 }, measure, { credit });
+    expect(bare.svg).not.toContain('id="mark"');
+  });
+
+  it("keeps a fitted window within its width and wraps longer lines", async () => {
+    const code = await highlight(`short\n${"word ".repeat(200)}`, "text", "nord");
+    const free = renderSnap(code, look, measure);
+    const capped = renderSnap(code, { ...look, maxWidth: 600 }, measure);
+    expect(free.width).toBeGreaterThan(1000);
+    expect(capped.width).toBeLessThanOrEqual(600 + look.padding * 2);
+    expect(capped.height).toBeGreaterThan(free.height);
+    const small = renderSnap(
+      await highlight("x", "text", "nord"),
+      { ...look, maxWidth: 600 },
+      measure,
+    );
+    expect(small.width).toBe(renderSnap(await highlight("x", "text", "nord"), look, measure).width);
+  });
+
+  it("shortens a title that a width cap leaves no room for", async () => {
+    const code = await highlight("x", "text", "nord");
+    const title = "a-very-long-file-name-that-goes-on-and-on-and-on.ts";
+    expect(renderSnap(code, { ...look, title }, measure).svg).toContain(title);
+    const capped = renderSnap(code, { ...look, title, maxWidth: 300 }, measure).svg;
+    expect(capped).not.toContain(title);
+    expect(capped).toContain("…");
+  });
+
+  it("calls out marked lines with a band, or fades the others", async () => {
+    const code = await highlight("a\nb\nc\nd", "text", "nord");
+    const plain = renderSnap(code, look, measure).svg;
+    const band = renderSnap(code, { ...look, marks: [2, 3] }, measure).svg;
+    // One run of two marked lines: one band and one edge bar.
+    expect(band.match(/width="3"/g)).toHaveLength(1);
+    expect(band).not.toContain('opacity="0.32"');
+    const focus = renderSnap(code, { ...look, marks: [2], markStyle: "focus" }, measure).svg;
+    expect(focus.match(/<g opacity="0.32">/g)).toHaveLength(3);
+    expect(plain).not.toContain('opacity="0.32"');
+    expect(renderSnap(code, { ...look, marks: [] }, measure).svg).toBe(plain);
+  });
 });
