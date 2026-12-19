@@ -20,6 +20,9 @@ export interface Shot {
   /** A fixed size id from SIZES, or "auto" to fit the code. */
   size: string;
   credit: boolean;
+  /** Source lines called out in the picture, and how. */
+  marks: number[];
+  markStyle: "highlight" | "focus";
 }
 
 export const SIZES = [
@@ -43,6 +46,8 @@ export const FIRST: Shot = {
   shadow: true,
   size: "auto",
   credit: true,
+  marks: [],
+  markStyle: "highlight",
 };
 
 const PREFIX = "s=";
@@ -108,6 +113,19 @@ export function clean(input: unknown): Shot {
       FIRST.size,
     ),
     credit: pick(o.credit, isBool, FIRST.credit),
+    marks: Array.isArray(o.marks)
+      ? [
+          ...new Set(
+            o.marks.filter(
+              (n): n is number =>
+                Number.isInteger(n) && (n as number) > 0 && (n as number) < 100_000,
+            ),
+          ),
+        ]
+          .sort((a, b) => a - b)
+          .slice(0, 2000)
+      : FIRST.marks,
+    markStyle: oneOf(o.markStyle, ["highlight", "focus"] as const, FIRST.markStyle),
   };
 }
 

@@ -1,0 +1,146 @@
+import type { Highlighted } from "@snap/highlight";
+import { type CSSProperties, type KeyboardEvent, type MouseEvent, useMemo, useRef } from "react";
+
+/**
+ * A plain textarea laid over the same code drawn in colour. The colours come from the theme
+ * the picture uses, so the editor looks like the picture while you type. The line numbers on
+ * the left are buttons that mark lines for the picture.
+ */
+export function Editor({
+  code,
+  colors,
+  marks,
+  onChange,
+  onMarks,
+}: {
+  code: string;
+  colors: Highlighted | null;
+  marks: number[];
+  onChange: (code: string) => void;
+  onMarks: (marks: number[]) => void;
+}) {
+  // Focusing a textarea wider than the pane makes the browser scroll it into view sideways,
+  // which hides the start of every line. Focus it first without scrolling.
+  const focusInPlace = (e: MouseEvent<HTMLTextAreaElement>) => {
+    if (document.activeElement !== e.currentTarget) e.currentTarget.focus({ preventScroll: true });
+  };
+  const lastMark = useRef<number | null>(null);
+  const lines = useMemo(() => code.split("\n"), [code]);
+  const marked = useMemo(() => new Set(marks), [marks]);
+
+  // Colours lag the text by a frame while typing; until they catch up, draw the plain text so
+  // the two layers never drift apart.
+  const coloured =
+    colors &&
+    colors.lines.length >= lines.length &&
+    lines.every((line, i) => colors.lines[i].map((t) => t.content).join("") === line)
+      ? colors.lines
+      : null;
+
+  const toggle = (n: number, e: MouseEvent) => {
+    const next = new Set(marked);
+    if (e.shiftKey && lastMark.current !== null) {
+      const [a, b] = [Math.min(lastMark.current, n), Math.max(lastMark.current, n)];
+      const on = !marked.has(n);
+      for (let i = a; i <= b; i++) {
+        if (on) next.add(i);
+        else next.delete(i);
+      }
+    } else if (next.has(n)) next.delete(n);
+    else next.add(n);
+    lastMark.current = n;
+    onMarks([...next].sort((x, y) => x - y));
+  };
+
+  // Tab indents by two spaces. Escape first lets Tab leave the editor as usual.
+  const escaped = useRef(false);
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Escape") {
+      escaped.current = true;
+      return;
+    }
+    if (e.key !== "Tab" || escaped.current || e.shiftKey) {
+      escaped.current = false;
+      return;
+    }
+    e.preventDefault();
+    const el = e.currentTarget;
+    const { selectionStart: start, selectionEnd: end } = el;
+    const next = `${code.slice(0, start)}  ${code.slice(end)}`;
+    onChange(next);
+    requestAnimationFrame(() => {
+      el.selectionStart = el.selectionEnd = start + 2;
+    });
+  };
+
+  const style = (
+    colors ? { background: colors.bg, color: colors.fg, "--ed-bg": colors.bg } : {}
+  ) as CSSProperties;
+
+  return (
+    <div className={`code-editor${colors?.light ? " is-light" : ""}`} style={style}>
+      <div className="code-scroll">
+        <div className="code-grid">
+          <div className="code-gutter">
+            {lines.map((_, i) => {
+              const n = i + 1;
+              return (
+                <button
+                  key={n}
+                  type="button"
+                  className={marked.has(n) ? "gutter-num on" : "gutter-num"}
+                  aria-pressed={marked.has(n)}
+                  aria-label={`Mark line ${n}`}
+                  tabIndex={-1}
+                  onClick={(e) => toggle(n, e)}
+                >
+                  {n}
+                </button>
+              );
+            })}
+          </div>
+          <div className="code-text">
+            <pre aria-hidden="true">
+              {lines.map((line, i) => (
+                <span
+                  // biome-ignore lint/suspicious/noArrayIndexKey: lines have no other identity.
+                  key={i}
+                  className={marked.has(i + 1) ? "code-line on" : "code-line"}
+                >
+                  {coloured
+                    ? coloured[i].map((t, k) => (
+                        <span
+                          // biome-ignore lint/suspicious/noArrayIndexKey: tokens have no other identity.
+                          key={k}
+                          style={{
+                            color: t.color,
+                            fontStyle: (t.fontStyle ?? 0) & 1 ? "italic" : undefined,
+                            fontWeight: (t.fontStyle ?? 0) & 2 ? 700 : undefined,
+                          }}
+                        >
+                          {t.content}
+                        </span>
+                      ))
+                    : line}
+                  {"\n"}
+                </span>
+              ))}
+            </pre>
+            <textarea
+              onMouseDown={focusInPlace}
+              aria-label="Code"
+              value={code}
+              wrap="off"
+              spellCheck={false}
+              autoCapitalize="off"
+              autoComplete="off"
+              autoCorrect="off"
+              onChange={(e) => onChange(e.target.value)}
+              onKeyDown={onKeyDown}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

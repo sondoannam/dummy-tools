@@ -1,9 +1,9 @@
-import { BACKGROUNDS, thumbnail } from "@snap/backgrounds";
 import { copyPng, download, embeddedFontCss, monoMeasurer, toPng } from "@snap/export";
-import { type CodeLang, detectLang, highlight, LANGS, THEMES } from "@snap/highlight";
-import { type Frame, type Rendered, renderSnap } from "@snap/render";
+import { type CodeLang, detectLang, type Highlighted, highlight, LANGS } from "@snap/highlight";
+import { type Rendered, renderSnap } from "@snap/render";
 import { tidy } from "@snap/text";
 import {
+  type CSSProperties,
   type DragEvent,
   type FormEvent,
   useCallback,
@@ -14,7 +14,10 @@ import {
 } from "react";
 import { creditFor } from "./brand";
 import { DUMMIE, REPO, SUPPORT } from "./config";
+import { Editor } from "./Editor";
 import { fetchGithubFile, GithubError, type GithubFile, pageUrl, parseGithubLink } from "./github";
+import { Inspector, type Scale } from "./Inspector";
+import { Landing } from "./Landing";
 import { SAMPLE } from "./sample";
 import { decodeShot, encodeShot, FIRST, MAX_LINK, type Shot, SIZES } from "./share";
 
@@ -23,16 +26,12 @@ interface Source {
   cut: number;
 }
 
-const FRAMES: { id: Frame; title: string }[] = [
-  { id: "mac", title: "macOS" },
-  { id: "windows", title: "Windows" },
-  { id: "none", title: "None" },
-];
-
 function editable(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 }
+
+const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 export function App() {
   const [shot, setShot] = useState<Shot>({ ...FIRST, code: SAMPLE });
@@ -43,6 +42,8 @@ export function App() {
   const [problem, setProblem] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [flash, setFlash] = useState(0);
+  const [colors, setColors] = useState<Highlighted | null>(null);
+  const [scale, setScale] = useState<Scale>(2);
   const [dropping, setDropping] = useState(false);
 
   const set = useCallback((patch: Partial<Shot>) => setShot((s) => ({ ...s, ...patch })), []);
@@ -61,7 +62,7 @@ export function App() {
       setProblem(null);
       try {
         const got = await fetchGithubFile(file);
-        set({ code: got.code, lang: got.lang ?? "auto", title: got.name });
+        set({ code: got.code, lang: got.lang ?? "auto", title: got.name, marks: [] });
         setSource({ file, cut: got.cut });
         setLink("");
       } catch (error) {
@@ -79,14 +80,14 @@ export function App() {
     if (hash.startsWith("#s=")) {
       decodeShot(hash).then((got) => {
         if (got) setShot(got);
-        else setProblem("That share link is damaged, so Chụp opened the sample instead.");
+        else setProblem("This share link is damaged. The sample code is shown instead.");
       });
       return;
     }
     if (pathname.length > 1) {
       const file = parseGithubLink(pathname + hash);
       if (file) openGithub(file);
-      else setProblem("That address is not a GitHub file. Paste a link to one below.");
+      else setProblem("This address is not a GitHub file. Paste a link to a file above.");
     }
   }, [openGithub]);
 
@@ -136,6 +137,8 @@ export function App() {
           photoBlur: 0,
           photoDim: 0,
           size,
+          marks: shot.marks,
+          markStyle: shot.markStyle,
         },
         measure,
         { uid, fontCss, credit: shot.credit ? creditFor(shot.background) : null },
@@ -143,6 +146,16 @@ export function App() {
     },
     [shot, lang, size],
   );
+
+  useEffect(() => {
+    let live = true;
+    highlight(shot.code || " ", lang, shot.theme)
+      .then((h) => live && setColors(h))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [shot.code, shot.theme, lang]);
 
   useEffect(() => {
     let live = true;
@@ -161,13 +174,13 @@ export function App() {
     `${(shot.title || "chup").replace(/[^\w.-]+/g, "-").replace(/^-|-$/g, "") || "chup"}.${ext}`;
   const png = async () => {
     const r = await draw(true, "chup");
-    return toPng(r.svg, r.width, r.height, 2);
+    return toPng(r.svg, r.width, r.height, scale);
   };
 
   const copyImage = async () => {
     setFlash((n) => n + 1);
     if (await copyPng(png())) say("Copied the picture.");
-    else say("This browser cannot copy pictures. Use Save PNG instead.");
+    else say("This browser can't copy pictures. Save a PNG instead.");
   };
   const savePng = async () => {
     download(await png(), name("png"));
@@ -190,7 +203,7 @@ export function App() {
       window.history.replaceState(null, "", `/${hash}`);
       say("Copied a link that opens this picture.");
     } catch {
-      say("This browser did not allow copying the link.");
+      say("This browser blocked copying the link.");
     }
   };
 
@@ -214,7 +227,7 @@ export function App() {
     if (file) openGithub(file);
     else
       setProblem(
-        "That is not a link to a file on GitHub. Open the file on GitHub and copy the address.",
+        "This isn't a link to a file on GitHub. Open the file on GitHub and copy its address.",
       );
   };
 
@@ -235,7 +248,7 @@ export function App() {
       if (file) {
         e.preventDefault();
         if (file.size > 256 * 1024 || file.type.startsWith("image/")) {
-          say("Drop a code file, not an image or a large file.");
+          say("Drop a text file of code up to 256 KB.");
           return;
         }
         const text = await file.text();
@@ -250,287 +263,210 @@ export function App() {
     },
   };
 
+  const langLabel = LANGS.find((x) => x.id === detected)?.title ?? detected;
+  const shortcut = mac ? "⌘⇧C" : "Ctrl+Shift+C";
+  const support = [
+    SUPPORT.githubSponsors && { href: SUPPORT.githubSponsors, title: "GitHub Sponsors" },
+    SUPPORT.kofi && { href: SUPPORT.kofi, title: "Ko-fi" },
+  ].filter(Boolean) as { href: string; title: string }[];
+
   return (
     <div className="page" {...drop}>
       {dropping ? (
-        <div className="dropzone">Drop code or a code file to take its picture</div>
+        <div className="dropzone">
+          <p className="dropzone-text">Drop to make a picture of this code</p>
+        </div>
       ) : null}
+
       <header className="top">
-        <a className="brand" href="/" aria-label="Chụp, home">
+        <a className="brand" href="/" aria-label="Chụp home">
           <img
             className="brand-mark"
             src={`${import.meta.env.BASE_URL}brand/chup-wordmark-light.svg`}
             alt=""
-            width={61}
-            height={30}
+            width={57}
+            height={28}
           />
         </a>
-        <nav className="top-links" aria-label="About Chụp">
-          <a className="top-link" href={REPO} target="_blank" rel="noreferrer">
-            Source on GitHub
-          </a>
-          <button type="button" className="support-button" popoverTarget="support">
-            Support Chụp
-          </button>
-          <div id="support" popover="auto" className="pop support">
-            <p>
-              Chụp is free and open source. Sponsorship pays for its upkeep.
-            </p>
-            <ul>
-              {SUPPORT.githubSponsors ? (
-                <li>
-                  <a href={SUPPORT.githubSponsors} target="_blank" rel="noreferrer">
-                    GitHub Sponsors
-                  </a>
-                </li>
-              ) : null}
-              {SUPPORT.kofi ? (
-                <li>
-                  <a href={SUPPORT.kofi} target="_blank" rel="noreferrer">
-                    Ko-fi
-                  </a>
-                </li>
-              ) : null}
-            </ul>
-          </div>
-        </nav>
-      </header>
-
-      <section className="lead">
-        <h1>Turn code into a picture worth posting.</h1>
         <form className="linkbar" onSubmit={submitLink}>
           <label htmlFor="link" className="sr-only">
             GitHub file link
           </label>
+          <svg className="linkbar-icon" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.34c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.71 1.22 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0Z" />
+          </svg>
           <input
             id="link"
             className="linkbar-field"
             value={link}
             onChange={(e) => setLink(e.target.value)}
-            placeholder="Paste a GitHub file link, like github.com/you/repo/blob/main/app.ts#L4-L20"
+            placeholder="Paste a link to a file on GitHub"
             autoComplete="off"
             spellCheck={false}
+            enterKeyHint="go"
           />
-          <button type="submit" disabled={loading || !link.trim()}>
+          <button type="submit" className="linkbar-go" disabled={loading || !link.trim()}>
             {loading ? "Opening…" : "Open"}
           </button>
         </form>
-        <p className="hint">
-          Or paste code anywhere on this page. Your code stays in your browser.
+        <nav className="top-links" aria-label="Chụp">
+          <a className="top-link" href={REPO} target="_blank" rel="noreferrer">
+            GitHub
+          </a>
+          <button type="button" className="top-link support-button" popoverTarget="support">
+            Support
+          </button>
+          <div id="support" popover="auto" className="pop">
+            <p className="pop-text">
+              Chụp is free and open source. Sponsorship pays for its upkeep.
+            </p>
+            {support.length > 0 ? (
+              <ul>
+                {support.map((s) => (
+                  <li key={s.href}>
+                    <a className="pop-link" href={s.href} target="_blank" rel="noreferrer">
+                      {s.title}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        </nav>
+      </header>
+
+      <div className="intro">
+        <h1>Turn code into a picture.</h1>
+        <p className="intro-text">
+          Paste code, drop a file or open one from GitHub. It all happens in your browser.
         </p>
         {problem ? (
           <p className="problem" role="alert">
             {problem}
           </p>
         ) : null}
-      </section>
+      </div>
 
-      <main className="work">
-        <section className="editor" aria-label="Code">
-          <div className="editor-head">
-            <label htmlFor="lang">Language</label>
+      <main className="studio">
+        <section className="pane code-pane" aria-label="Code">
+          <div className="pane-head">
+            <label htmlFor="lang" className="sr-only">
+              Language
+            </label>
             <select
               id="lang"
+              className="bare-select"
               value={shot.lang}
               onChange={(e) => set({ lang: e.target.value as Shot["lang"] })}
             >
               {LANGS.map((l) => (
                 <option key={l.id} value={l.id}>
-                  {l.id === "auto"
-                    ? `Detect (${LANGS.find((x) => x.id === detected)?.title ?? detected})`
-                    : l.title}
+                  {l.id === "auto" ? `${langLabel}, detected` : l.title}
                 </option>
               ))}
             </select>
+            <span className="pane-meta">{shot.code.split("\n").length} lines</span>
           </div>
-          <textarea
-            aria-label="Code to picture"
-            value={shot.code}
-            spellCheck={false}
-            onChange={(e) => {
-              set({ code: e.target.value });
+          <Editor
+            code={shot.code}
+            colors={colors}
+            marks={shot.marks}
+            onChange={(code) => {
+              set({ code });
               setSource(null);
             }}
+            onMarks={(marks) => set({ marks })}
           />
-          <div className="editor-foot">
-            <label className="field">
-              <span>Window title</span>
-              <input
-                value={shot.title}
-                onChange={(e) => set({ title: e.target.value })}
-                placeholder="app.ts"
-              />
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={shot.lineNumbers}
-                onChange={(e) => set({ lineNumbers: e.target.checked })}
-              />
-              Line numbers
-            </label>
-          </div>
         </section>
 
-        <section className="stage" aria-label="Picture">
-          <div className="print-wrap">
+        <section className="canvas" aria-label="Picture">
+          <div className="canvas-head">
+            <span className="pane-meta">
+              {rendered ? `${rendered.width} × ${rendered.height}` : ""}
+            </span>
+            <button
+              type="button"
+              className="shutter"
+              onClick={copyImage}
+              aria-keyshortcuts="Control+Shift+C Meta+Shift+C"
+            >
+              Copy picture
+              <kbd>{shortcut}</kbd>
+            </button>
+          </div>
+          <div className="canvas-body">
             <div
               key={flash}
-              className={`print ${shot.background === "none" ? "checker" : ""} ${flash ? "flash" : ""}`}
+              className={`print${shot.background === "none" ? " checker" : ""}${flash ? " flash" : ""}`}
+              style={
+                rendered
+                  ? ({
+                      "--w": rendered.width,
+                      "--ar": rendered.width / rendered.height,
+                    } as CSSProperties)
+                  : undefined
+              }
               // biome-ignore lint/security/noDangerouslySetInnerHtml: renderSnap builds this SVG and escapes every piece of text it draws.
               dangerouslySetInnerHTML={{ __html: rendered?.svg ?? "" }}
             />
           </div>
-          {source ? (
-            <p className="source">
-              From{" "}
-              <a href={pageUrl(source.file)} target="_blank" rel="noreferrer">
-                {source.file.owner}/{source.file.repo}
-              </a>
-              {source.file.lines
-                ? `, lines ${source.file.lines[0]} to ${source.file.lines[1]}`
-                : source.cut
-                  ? `, the first ${shot.code.split("\n").length} lines. Add #L10-L40 to the link to pick others.`
-                  : ""}
-            </p>
-          ) : null}
-          {rendered?.hidden ? (
-            <p className="source">
-              {rendered.hidden} lines do not fit this size. Pick Fit the code to show them all.
-            </p>
-          ) : null}
-
-          <div className="dock">
-            <div className="dock-row">
-              <label className="field">
-                <span>Theme</span>
-                <select
-                  value={shot.theme}
-                  onChange={(e) => set({ theme: e.target.value as Shot["theme"] })}
-                >
-                  {THEMES.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>Size</span>
-                <select value={shot.size} onChange={(e) => set({ size: e.target.value })}>
-                  {SIZES.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <fieldset className="segment">
-                <legend>Window</legend>
-                {FRAMES.map((f) => (
-                  <label key={f.id}>
-                    <input
-                      className="pick"
-                      type="radio"
-                      name="frame"
-                      checked={shot.frame === f.id}
-                      onChange={() => set({ frame: f.id })}
-                    />
-                    <span>{f.title}</span>
-                  </label>
-                ))}
-              </fieldset>
-              <button type="button" className="ghost" popoverTarget="more">
-                More
-              </button>
-              <div id="more" popover="auto" className="pop more">
-                <label className="field">
-                  <span>Text size {shot.fontSize}px</span>
-                  <input
-                    type="range"
-                    min={11}
-                    max={28}
-                    value={shot.fontSize}
-                    onChange={(e) => set({ fontSize: Number(e.target.value) })}
-                  />
-                </label>
-                <label className="field">
-                  <span>Space around {shot.padding}px</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={160}
-                    step={4}
-                    value={shot.padding}
-                    onChange={(e) => set({ padding: Number(e.target.value) })}
-                  />
-                </label>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={shot.shadow}
-                    onChange={(e) => set({ shadow: e.target.checked })}
-                  />
-                  Shadow under the window
-                </label>
-                <label className="check quiet">
-                  <input
-                    type="checkbox"
-                    checked={shot.credit}
-                    onChange={(e) => set({ credit: e.target.checked })}
-                  />
-                  Small chụp mark in the corner
-                </label>
-              </div>
+          {source || rendered?.hidden ? (
+            <div className="canvas-foot">
+              {source ? (
+                <p className="canvas-note">
+                  From{" "}
+                  <a href={pageUrl(source.file)} target="_blank" rel="noreferrer">
+                    {source.file.owner}/{source.file.repo}
+                  </a>
+                  {source.file.lines
+                    ? `, lines ${source.file.lines[0]} to ${source.file.lines[1]}.`
+                    : source.cut
+                      ? `, first ${shot.code.split("\n").length} lines. Add #L10-L40 to the link for other lines.`
+                      : "."}
+                </p>
+              ) : null}
+              {rendered?.hidden ? (
+                <p className="canvas-note">
+                  {rendered.hidden === 1 ? "1 line doesn't" : `${rendered.hidden} lines don't`} fit
+                  this size. Choose Fit the code under Layout to show all of them.
+                </p>
+              ) : null}
             </div>
-
-            <fieldset className="swatches">
-              <legend>Background</legend>
-              {BACKGROUNDS.map((b) => (
-                <label key={b.id} title={b.title} className={b.kind === "none" ? "checker" : ""}>
-                  <input
-                    className="pick"
-                    type="radio"
-                    name="background"
-                    checked={shot.background === b.id}
-                    onChange={() => set({ background: b.id, padding: shot.padding || 64 })}
-                  />
-                  <img src={thumbnail(b.id)} alt={b.title} width={48} height={30} />
-                </label>
-              ))}
-            </fieldset>
-
-            <div className="actions">
-              <button type="button" className="ghost" onClick={copyLink}>
-                Copy link
-              </button>
-              <button type="button" className="ghost" onClick={saveSvg}>
-                Save SVG
-              </button>
-              <button type="button" className="ghost" onClick={savePng}>
-                Save PNG
-              </button>
-              <button
-                type="button"
-                className="shutter"
-                onClick={copyImage}
-                aria-keyshortcuts="Control+Shift+C Meta+Shift+C"
-              >
-                <span className="shutter-dot" aria-hidden="true" />
-                Copy picture
-              </button>
-            </div>
-          </div>
+          ) : null}
         </section>
+
+        <Inspector
+          shot={shot}
+          set={set}
+          scale={scale}
+          setScale={setScale}
+          outSize={rendered ? { width: rendered.width, height: rendered.height } : null}
+          onSavePng={savePng}
+          onSaveSvg={saveSvg}
+          onCopyLink={copyLink}
+        />
       </main>
 
+      <Landing />
+
       <footer className="foot">
-        <span>Chụp</span>
-        <nav aria-label="Project">
+        <img
+          className="foot-mark"
+          src={`${import.meta.env.BASE_URL}brand/chup-wordmark-light.svg`}
+          alt="Chụp"
+          width={45}
+          height={22}
+        />
+        <nav className="foot-nav" aria-label="Project">
           <a className="foot-link" href={REPO} target="_blank" rel="noreferrer">
             Source
           </a>
-          <a className="foot-link" href={`${REPO}/blob/main/LICENSE`} target="_blank" rel="noreferrer">
+          <a
+            className="foot-link"
+            href={`${REPO}/blob/main/LICENSE`}
+            target="_blank"
+            rel="noreferrer"
+          >
             MIT License
           </a>
           <a className="foot-link" href={DUMMIE} target="_blank" rel="noreferrer">
@@ -538,6 +474,15 @@ export function App() {
           </a>
         </nav>
       </footer>
+
+      <div className="mobile-bar">
+        <button type="button" className="ghost" onClick={savePng}>
+          Save PNG
+        </button>
+        <button type="button" className="shutter" onClick={copyImage}>
+          Copy picture
+        </button>
+      </div>
 
       <div className="toast" role="status" aria-live="polite">
         {toast}

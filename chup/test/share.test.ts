@@ -9,6 +9,8 @@ describe("share links", () => {
       theme: "nord" as const,
       title: "app.ts",
       size: "1080x1080",
+      marks: [2, 3, 9],
+      markStyle: "focus" as const,
     };
     const hash = await encodeShot(shot);
     expect(hash.startsWith("#s=")).toBe(true);
@@ -35,5 +37,7 @@ describe("share links", () => {
     expect(got.padding).toBe(160);
     expect(got.fontSize).toBe(FIRST.fontSize);
     expect(got).not.toHaveProperty("extra");
+    expect(clean({ marks: [3, 3, -1, 1.5, "2", 1] }).marks).toEqual([1, 3]);
+    expect(clean({ marks: "1,2" }).marks).toEqual([]);
   });
 });
