@@ -61,18 +61,39 @@ export function Studio() {
   // The code column can be dragged wider or narrower; its width is kept for the next visit.
   const studioRef = useRef<HTMLElement>(null);
   const [codeW, setCodeW] = useState(() => {
-    const saved = Number(localStorage.getItem(CODE_W_KEY));
+    // Storage can be blocked (private windows, strict settings); the default width still works.
+    let saved = Number.NaN;
+    try {
+      saved = Number(localStorage.getItem(CODE_W_KEY));
+    } catch {
+      /* use the default */
+    }
     return Number.isFinite(saved) && saved >= CODE_W_MIN ? saved : CODE_W_DEFAULT;
   });
   const [resizing, setResizing] = useState(false);
-  const codeWMax = () => {
-    const total = studioRef.current?.clientWidth ?? window.innerWidth;
-    return Math.max(CODE_W_MIN, total - 320 - 360);
-  };
+  // The widest the code may get: the studio less the inspector and room for the picture.
+  const codeWMax = useCallback(() => {
+    const studio = studioRef.current;
+    const total = studio?.clientWidth ?? window.innerWidth;
+    const inspector = studio?.querySelector<HTMLElement>(".inspector")?.offsetWidth ?? 320;
+    return Math.max(CODE_W_MIN, total - inspector - 360);
+  }, []);
+  const [codeMax, setCodeMax] = useState(CODE_W_DEFAULT);
+  useEffect(() => {
+    const studio = studioRef.current;
+    if (!studio) return;
+    const watch = new ResizeObserver(() => setCodeMax(codeWMax()));
+    watch.observe(studio);
+    return () => watch.disconnect();
+  }, [codeWMax]);
   const keepCodeW = (w: number) => {
     const next = Math.round(Math.min(codeWMax(), Math.max(CODE_W_MIN, w)));
     setCodeW(next);
-    localStorage.setItem(CODE_W_KEY, String(next));
+    try {
+      localStorage.setItem(CODE_W_KEY, String(next));
+    } catch {
+      /* the width lasts for this visit only */
+    }
   };
   const startCodeResize = (e: PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -548,8 +569,8 @@ export function Studio() {
             aria-orientation="vertical"
             aria-label="Width of the code"
             aria-valuemin={CODE_W_MIN}
-            aria-valuemax={codeWMax()}
-            aria-valuenow={Math.min(codeW, codeWMax())}
+            aria-valuemax={codeMax}
+            aria-valuenow={Math.min(codeW, codeMax)}
             tabIndex={0}
             title="Drag to resize. Double-click to reset."
             onPointerDown={startCodeResize}
