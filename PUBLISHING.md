@@ -39,6 +39,12 @@ GitHub's "latest" (that stays the CLI's, and the install scripts look for the ne
 `v*` release anyway). Last, it uploads `latest.json` to the `desktop-latest`
 release, which is where installed apps look for updates.
 
+`chupcode/` (the Chụp CLI and MCP server) is a third package with its own version
+and tags, `chupcode-vX.Y.Z`, and rides in the same release pull request. When its
+part is merged, the `chupcode` job in `release.yml` runs its typecheck, build and
+tests and publishes it to npm, with the same token rules as the CLI. Its first
+release is 0.1.0.
+
 The release pull request is opened by the workflow's own token, so CI does not
 run on it. That is expected: it only changes the version and the changelog, and
 the code it releases already passed CI on `main`.
