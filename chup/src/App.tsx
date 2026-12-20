@@ -42,6 +42,10 @@ const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator
 /** Settings changed by dragging, whose many small changes undo as one. */
 const SLIDERS = new Set(["padding", "fontSize", "width"]);
 
+const CODE_W_KEY = "chup.codeWidth";
+const CODE_W_MIN = 260;
+const CODE_W_DEFAULT = 400;
+
 export function Studio() {
   const [shot, setShot] = useState<Shot>({ ...FIRST, code: SAMPLE });
   const [source, setSource] = useState<Source | null>(null);
@@ -53,6 +57,41 @@ export function Studio() {
   const [flash, setFlash] = useState(0);
   const [colors, setColors] = useState<Highlighted | null>(null);
   const [scale, setScale] = useState<Scale>(2);
+
+  // The code column can be dragged wider or narrower; its width is kept for the next visit.
+  const studioRef = useRef<HTMLElement>(null);
+  const [codeW, setCodeW] = useState(() => {
+    const saved = Number(localStorage.getItem(CODE_W_KEY));
+    return Number.isFinite(saved) && saved >= CODE_W_MIN ? saved : CODE_W_DEFAULT;
+  });
+  const [resizing, setResizing] = useState(false);
+  const codeWMax = () => {
+    const total = studioRef.current?.clientWidth ?? window.innerWidth;
+    return Math.max(CODE_W_MIN, total - 320 - 360);
+  };
+  const keepCodeW = (w: number) => {
+    const next = Math.round(Math.min(codeWMax(), Math.max(CODE_W_MIN, w)));
+    setCodeW(next);
+    localStorage.setItem(CODE_W_KEY, String(next));
+  };
+  const startCodeResize = (e: PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const x0 = e.clientX;
+    const w0 = Math.min(codeW, codeWMax());
+    setResizing(true);
+    const move = (ev: globalThis.PointerEvent) => keepCodeW(w0 + ev.clientX - x0);
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+      setResizing(false);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+  };
   const [dropping, setDropping] = useState(false);
 
   // Undo and redo cover the look of the picture; the code field keeps its own undo.
@@ -429,7 +468,7 @@ export function Studio() {
   const shortcut = mac ? "⌘⇧C" : "Ctrl+Shift+C";
 
   return (
-    <div className="page" {...drop}>
+    <div className={`page page-editor${resizing ? " resizing" : ""}`} {...drop}>
       {dropping ? (
         <div className="dropzone">
           <p className="dropzone-text">Drop to make a picture of this code</p>
@@ -466,7 +505,11 @@ export function Studio() {
         </p>
       ) : null}
 
-      <main className="studio">
+      <main
+        className="studio"
+        ref={studioRef}
+        style={{ "--code-w": `${codeW}px` } as CSSProperties}
+      >
         <section className="pane code-pane" aria-label="Code">
           <div className="pane-head">
             <label htmlFor="lang" className="sr-only">
@@ -497,6 +540,30 @@ export function Studio() {
               setSource(null);
             }}
             onMarks={(marks) => set({ marks })}
+          />
+          {/* biome-ignore lint/a11y/useSemanticElements: an hr can't be focused or dragged; this is the ARIA window splitter. */}
+          <div
+            className="pane-resizer"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Width of the code"
+            aria-valuemin={CODE_W_MIN}
+            aria-valuemax={codeWMax()}
+            aria-valuenow={Math.min(codeW, codeWMax())}
+            tabIndex={0}
+            title="Drag to resize. Double-click to reset."
+            onPointerDown={startCodeResize}
+            onDoubleClick={() => keepCodeW(CODE_W_DEFAULT)}
+            onKeyDown={(e) => {
+              const by = e.shiftKey ? 64 : 16;
+              const now = Math.min(codeW, codeWMax());
+              if (e.key === "ArrowRight") keepCodeW(now + by);
+              else if (e.key === "ArrowLeft") keepCodeW(now - by);
+              else if (e.key === "Home") keepCodeW(CODE_W_MIN);
+              else if (e.key === "End") keepCodeW(codeWMax());
+              else return;
+              e.preventDefault();
+            }}
           />
         </section>
 

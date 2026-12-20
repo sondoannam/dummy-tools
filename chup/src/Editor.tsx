@@ -3,6 +3,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -11,7 +12,8 @@ import {
 /**
  * A plain textarea laid over the same code drawn in colour. The colours come from the theme
  * the picture uses, so the editor looks like the picture while you type. The line numbers on
- * the left are buttons that mark lines for the picture.
+ * the left are buttons that mark lines for the picture. Long lines wrap to the width of the
+ * pane, so the code always fits the column; each line number takes the height of its line.
  */
 export function Editor({
   code,
@@ -26,11 +28,6 @@ export function Editor({
   onChange: (code: string) => void;
   onMarks: (marks: number[]) => void;
 }) {
-  // Focusing a textarea wider than the pane makes the browser scroll it into view sideways,
-  // which hides the start of every line. Focus it first without scrolling.
-  const focusInPlace = (e: MouseEvent<HTMLTextAreaElement>) => {
-    if (document.activeElement !== e.currentTarget) e.currentTarget.focus({ preventScroll: true });
-  };
   const lastMark = useRef<number | null>(null);
   const lines = useMemo(() => code.split("\n"), [code]);
   const marked = useMemo(() => new Set(marks), [marks]);
@@ -43,6 +40,25 @@ export function Editor({
     lines.every((line, i) => colors.lines[i].map((t) => t.content).join("") === line)
       ? colors.lines
       : null;
+
+  // A wrapped line is taller than one row, so each line number takes its line's height.
+  const pre = useRef<HTMLPreElement>(null);
+  const [rows, setRows] = useState<number[]>([]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the lines and colours change what the rows hold.
+  useLayoutEffect(() => {
+    const el = pre.current;
+    if (!el) return;
+    const measure = () => {
+      const next = Array.from(el.children, (c) => (c as HTMLElement).offsetHeight);
+      setRows((old) =>
+        old.length === next.length && old.every((h, i) => h === next[i]) ? old : next,
+      );
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [lines, coloured]);
 
   // The line numbers are one stop for Tab; the arrow keys move between them.
   const [cursor, setCursor] = useState(1);
@@ -120,6 +136,7 @@ export function Editor({
                   aria-pressed={marked.has(n)}
                   aria-label={`Mark line ${n}`}
                   tabIndex={n === stop ? 0 : -1}
+                  style={rows[i] ? { height: rows[i] } : undefined}
                   onClick={(e) => toggle(n, e)}
                 >
                   {n}
@@ -128,7 +145,7 @@ export function Editor({
             })}
           </div>
           <div className="code-text">
-            <pre aria-hidden="true">
+            <pre aria-hidden="true" ref={pre}>
               {lines.map((line, i) => (
                 <span
                   // biome-ignore lint/suspicious/noArrayIndexKey: lines have no other identity.
@@ -155,10 +172,9 @@ export function Editor({
               ))}
             </pre>
             <textarea
-              onMouseDown={focusInPlace}
               aria-label="Code"
               value={code}
-              wrap="off"
+              wrap="soft"
               spellCheck={false}
               autoCapitalize="off"
               autoComplete="off"

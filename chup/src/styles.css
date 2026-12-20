@@ -274,8 +274,12 @@ kbd {
 /* ---------- Studio ---------- */
 
 .studio {
+  --code-w: 400px;
+  --ins-w: 320px;
   display: grid;
-  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr) 320px;
+  grid-template-columns:
+    clamp(260px, var(--code-w), calc(100% - var(--ins-w) - 360px))
+    minmax(0, 1fr) var(--ins-w);
   height: clamp(560px, calc(100dvh - var(--top)), 980px);
   border-bottom: 1px solid var(--line);
 }
@@ -292,6 +296,7 @@ kbd {
 }
 
 .pane-meta {
+  white-space: nowrap;
   color: var(--mist);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -320,10 +325,47 @@ kbd {
 }
 
 .code-pane {
+  position: relative;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   border-right: 1px solid var(--line);
   background: var(--night);
+}
+
+/* The edge between the code and the picture: drag it to give the code more or less room. */
+.pane-resizer {
+  position: absolute;
+  top: 0;
+  right: -5px;
+  bottom: 0;
+  z-index: 3;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.pane-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 1px;
+  background: transparent;
+  transition: background-color 120ms;
+}
+
+.pane-resizer:hover::after,
+.pane-resizer:focus-visible::after,
+.resizing .pane-resizer::after {
+  left: 3px;
+  width: 3px;
+  background: rgb(138 164 230 / 0.6);
+}
+
+.pane-resizer:focus-visible {
+  outline: none;
 }
 
 /* The editor: a textarea over the same code drawn in colour. */
@@ -343,13 +385,14 @@ kbd {
 .code-scroll {
   position: absolute;
   inset: 0;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 .code-grid {
   display: grid;
-  grid-template-columns: max-content minmax(max-content, 1fr);
+  grid-template-columns: max-content minmax(0, 1fr);
   min-height: 100%;
   font: 400 13.5px / var(--lh) var(--mono);
   tab-size: 2;
@@ -366,6 +409,10 @@ kbd {
 }
 
 .gutter-num {
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  flex: none;
   height: var(--lh);
   min-width: 44px;
   padding: 0 12px 0 11px;
@@ -399,7 +446,9 @@ kbd {
   font: inherit;
   line-height: inherit;
   tab-size: inherit;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
   letter-spacing: 0;
 }
 
@@ -533,6 +582,7 @@ kbd {
 }
 
 .shutter {
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -564,6 +614,7 @@ kbd {
 /* ---------- Inspector ---------- */
 
 .inspector {
+  position: relative;
   overflow-y: auto;
   overscroll-behavior: contain;
   border-left: 1px solid var(--line);
@@ -1157,6 +1208,35 @@ fieldset {
   text-decoration: underline;
 }
 
+/* The editor fills the window: the bar on top, the studio in the middle and a slim footer at
+   the bottom. On short windows the page scrolls instead of squeezing the studio. */
+.page-editor {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 600px;
+}
+
+.page-editor .studio {
+  flex: 1;
+  min-height: 0;
+}
+
+.page-editor .foot {
+  flex: none;
+  padding: 10px 20px;
+}
+
+.page-editor .foot-mark {
+  width: auto;
+  height: 18px;
+}
+
+.page-editor.resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
 .toast {
   position: fixed;
   left: 50%;
@@ -1488,9 +1568,15 @@ fieldset {
 
 /* ---------- Narrow screens ---------- */
 
+@media (max-width: 1280px) {
+  .shutter kbd {
+    display: none;
+  }
+}
+
 @media (max-width: 1100px) {
   .studio {
-    grid-template-columns: minmax(260px, 320px) minmax(0, 1fr) 300px;
+    --ins-w: 300px;
   }
 }
 
@@ -1538,11 +1624,21 @@ fieldset {
     top: 52px;
   }
 
+  .page-editor {
+    display: block;
+    height: auto;
+    min-height: 0;
+  }
+
   .studio {
     display: flex;
     flex-direction: column;
     height: auto;
     border-bottom: 0;
+  }
+
+  .pane-resizer {
+    display: none;
   }
 
   .canvas {
@@ -1603,6 +1699,10 @@ fieldset {
 
   .foot {
     padding-bottom: 96px;
+  }
+
+  .page-editor .foot {
+    padding: 20px 16px 96px;
   }
 
   .mobile-bar {
