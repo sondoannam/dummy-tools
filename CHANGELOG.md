@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.4.0](https://github.com/sondoannam/dummy-tools/compare/v2.3.0...v2.4.0) (2026-12-20)
+
+
+### Features
+
+* **chupcode:** pictures of code from the terminal and over MCP ([#49](https://github.com/sondoannam/dummy-tools/issues/49)) ([ed332fd](https://github.com/sondoannam/dummy-tools/commit/ed332fd64cc8c90e131a62d4f184d3a2af969458))
+* **chup:** free website that turns code or a GitHub link into a picture ([#46](https://github.com/sondoannam/dummy-tools/issues/46)) ([4356e35](https://github.com/sondoannam/dummy-tools/commit/4356e35835a282854f7ea116c0bda17cc7db442c))
+
 ## [2.3.0](https://github.com/sondoannam/dummy-tools/compare/v2.2.0...v2.3.0) (2026-12-17)
 
 
