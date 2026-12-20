@@ -29,9 +29,8 @@ Nobody bumps versions, writes the changelog or pushes tags by hand.
 The desktop app in `desktop/` is a second release-please package with its own
 version (`desktop/package.json`, `tauri.conf.json` and `Cargo.toml` move together)
 and its own tags, `desktop-vX.Y.Z`. Commits that touch only `desktop/` and
-`.github/` (such as the app's own workflows) do not release the CLI, and the CLI's own commits do not release the app. While both have
-changes, the one release pull request (then titled `chore: release main`) carries
-both. When the app's part is merged, `desktop-release.yml` builds the macOS
+`.github/` (such as the app's own workflows) do not release the CLI, and the CLI's own commits do not release the app. Each package gets
+its own release pull request, so one can ship without the others. When the app's part is merged, `desktop-release.yml` builds the macOS
 universal `.dmg`, the Windows `.exe` and `.msi` and the Linux `.AppImage` and `.deb`,
 each with the core built from the same commit, signs them for the updater,
 attaches them to the `desktop-vX.Y.Z` release and publishes it without making it
@@ -40,7 +39,7 @@ GitHub's "latest" (that stays the CLI's, and the install scripts look for the ne
 release, which is where installed apps look for updates.
 
 `chupcode/` (the Chụp CLI and MCP server) is a third package with its own version
-and tags, `chupcode-vX.Y.Z`, and rides in the same release pull request. When its
+and tags, `chupcode-vX.Y.Z`, and its own release pull request. When its
 part is merged, the `chupcode` job in `release.yml` runs its typecheck, build and
 tests and publishes it to npm, with the same token rules as the CLI. Its first
 release is 0.1.0.

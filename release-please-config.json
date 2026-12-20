@@ -4,6 +4,7 @@
   "include-component-in-tag": false,
   "draft": true,
   "force-tag-creation": true,
+  "separate-pull-requests": true,
   "packages": {
     ".": {
       "release-type": "node",

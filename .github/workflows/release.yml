@@ -1,6 +1,6 @@
 name: Release
 
-# On every push to main, release-please keeps one "chore(main): release X.Y.Z"
+# On every push to main, release-please keeps a "chore(main): release ..."
 # pull request open with the next version and changelog, worked out from
 # Conventional Commit messages. Merging that PR runs this workflow again, which
 # tags the release, creates the GitHub Release, attaches the binaries and
