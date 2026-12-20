@@ -6,7 +6,9 @@ name: Release
 # tags the release, creates the GitHub Release, attaches the binaries and
 # publishes to npm. The desktop app (desktop/) is a second release-please package
 # with its own version and desktop-v* tags; its releases are built and published by
-# desktop-release.yml and never become GitHub's "latest". See PUBLISHING.md.
+# desktop-release.yml and never become GitHub's "latest". chupcode/ is a third
+# package with chupcode-v* tags, published to npm by the chupcode job below.
+# See PUBLISHING.md.
 #
 # Tags and releases made with GITHUB_TOKEN do not start other workflows, so
 # everything that follows a release runs here.
@@ -37,6 +39,8 @@ jobs:
       # Outputs without a prefix belong to the root package; the app's carry its path.
       desktop_release_created: ${{ steps.release.outputs['desktop--release_created'] }}
       desktop_tag_name: ${{ steps.release.outputs['desktop--tag_name'] }}
+      chupcode_release_created: ${{ steps.release.outputs['chupcode--release_created'] }}
+      chupcode_tag_name: ${{ steps.release.outputs['chupcode--tag_name'] }}
     steps:
       - uses: googleapis/release-please-action@v5
         id: release
@@ -94,6 +98,44 @@ jobs:
       - run: npm test
       # Uses trusted publishing when it is set up on npmjs.com for release.yml;
       # otherwise falls back to the NPM_TOKEN secret (granular token).
+      - run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  chupcode:
+    needs: release-please
+    if: needs.release-please.outputs.chupcode_release_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing (OIDC) and provenance
+    defaults:
+      run:
+        working-directory: chupcode
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.chupcode_tag_name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: "https://registry.npmjs.org"
+          cache: npm
+          cache-dependency-path: chupcode/package-lock.json
+      - name: Tag must match package.json version
+        env:
+          TAG: ${{ needs.release-please.outputs.chupcode_tag_name }}
+        run: |
+          version="chupcode-v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$TAG" ]; then
+            echo "Tag $TAG does not match package.json $version" >&2
+            exit 1
+          fi
+      # Trusted publishing needs npm 11.5.1 or newer
+      - run: npm install -g npm@11
+      - run: npm ci
+      # prepublishOnly runs the typecheck, the build and the tests before the upload.
+      # Same token rules as the npm job: trusted publishing if set up, else NPM_TOKEN.
       - run: npm publish --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
