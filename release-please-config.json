@@ -8,12 +8,7 @@
     ".": {
       "release-type": "node",
       "package-name": "dummie-tools",
-      "exclude-paths": [
-        "desktop",
-        ".github",
-        "chup",
-        "chupcode"
-      ],
+      "exclude-paths": ["desktop", ".github", "chup", "chupcode"],
       "changelog-path": "CHANGELOG.md",
       "changelog-sections": [
         {
