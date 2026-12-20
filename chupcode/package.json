@@ -1,6 +1,6 @@
 {
   "name": "chupcode",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Pictures of code from the command line or from an AI agent over MCP, drawn the same way as the Chụp website",
   "type": "module",
   "license": "MIT",
