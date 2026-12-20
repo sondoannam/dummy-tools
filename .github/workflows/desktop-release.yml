@@ -207,7 +207,7 @@ jobs:
             mv "$f" "out/dummie_${VERSION}_universal.app.${f#out/*.app.}"
           done
           ls -l out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-${{ matrix.name }}
           path: out/
