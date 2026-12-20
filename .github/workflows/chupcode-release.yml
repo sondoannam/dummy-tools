@@ -39,6 +39,12 @@ jobs:
       - run: npm install -g npm@11
       - run: npm ci
       # prepublishOnly runs typecheck, build and tests before the upload.
-      - run: npm publish --provenance --access public
+      # A prerelease (0.2.0-beta.1) goes out under "next" so "latest" stays stable.
+      - run: |
+          case "$(node -p "require('./package.json').version")" in
+            *-*) dist_tag=next ;;
+            *) dist_tag=latest ;;
+          esac
+          npm publish --provenance --access public --tag "$dist_tag"
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
