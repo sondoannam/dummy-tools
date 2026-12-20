@@ -54,7 +54,7 @@ jobs:
           - runner: macos
             targets: darwin-x64 darwin-arm64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag || '' }}
       - uses: actions/setup-node@v4
@@ -96,7 +96,7 @@ jobs:
           - { target: windows-x64, runner: windows-latest }
           - { target: windows-arm64, runner: windows-11-arm }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag || '' }}
       - uses: actions/setup-node@v4
@@ -130,7 +130,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag || '' }}
       - name: Check tag matches package.json
