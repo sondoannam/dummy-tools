@@ -21,7 +21,7 @@
     "cli"
   ],
   "bin": {
-    "chupcode": "./dist/cli.js"
+    "chupcode": "dist/cli.js"
   },
   "files": [
     "dist",
